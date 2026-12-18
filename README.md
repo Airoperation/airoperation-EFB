@@ -30,3 +30,6 @@ This is a UI/technical prototype, NOT an operational EFB.
 4. Implement a proper ICAO FPL parser and route geometry.
 5. Add secure offline chart storage, expiry flags and update workflow.
 6. Validate against official publications and applicable EFB requirements before any operational use.
+
+## Prototype 0.2
+Manual route entry, unresolved token highlighting, coordinate fixes, topographic base map and ten-country AIP directory. No verified AIRAC data or airway expansion. Not for navigation.
