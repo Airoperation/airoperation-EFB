@@ -1,0 +1,12 @@
+[
+["NO","Norway","Avinor AIS","https://partner.avinor.no/en/ais/"],
+["DE","Germany","DFS AIS","https://aip.dfs.de/"],
+["GB","United Kingdom","NATS AIS","https://nats-uk.ead-it.com/cms-nats/opencms/en/Publications/AIP/"],
+["ES","Spain","ENAIRE AIS","https://aip.enaire.es/AIP/"],
+["FI","Finland","Fintraffic AIS","https://www.ais.fi/"],
+["FR","France","SIA France","https://www.sia.aviation-civile.gouv.fr/"],
+["NL","Netherlands","LVNL AIS","https://www.lvnl.nl/diensten/aip"],
+["CH","Switzerland","Skyguide AIS","https://skybriefing-zrh.skyguide.ch/"],
+["SE","Sweden","LFV AIS","https://aro.lfv.se/content/eaip/default_offline.html"],
+["DK","Denmark","Naviair AIM","https://aim.naviair.dk/en/"]
+]
