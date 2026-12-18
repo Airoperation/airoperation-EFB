@@ -1,0 +1,9 @@
+{
+  "name": "Airoperation EFB",
+  "short_name": "Airoperation",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1420",
+  "theme_color": "#101c2a",
+  "icons": []
+}

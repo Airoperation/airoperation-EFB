@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101c2a"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Airoperation EFB</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0b1420;--panel:#142235;--panel2:#1a2c42;--line:#29415b;--text:#edf4fb;--muted:#9db0c4;--blue:#69b8ed;--gold:#e4bd70;--green:#73c7a0;--red:#e78b8b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:18px 18px 12px;background:linear-gradient(130deg,#14283d,#0d1826);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
+.brand{font-size:12px;letter-spacing:2px;color:var(--blue);font-weight:800}.brand b{color:var(--gold)}
+h1{font-size:22px;margin:6px 0 2px}.sub{color:var(--muted);font-size:12px}
+nav{display:flex;gap:7px;overflow:auto;padding:10px 12px;background:#0e1a29;position:sticky;top:86px;z-index:400}
+nav button{white-space:nowrap;border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:10px 13px;border-radius:10px;font-weight:650}
+nav button.active{background:#24415d;color:white;border-color:#4e84ad}
+main{padding:14px;max-width:1100px;margin:auto}.view{display:none}.view.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 10px}.muted{color:var(--muted)}.tiny{font-size:11px;color:var(--muted)}
+.metric{font-size:23px;font-weight:750}.metriclabel{font-size:11px;color:var(--muted);margin-top:3px}
+input,textarea,select{width:100%;background:#0b1725;border:1px solid #35516e;border-radius:10px;padding:12px;color:var(--text);font:inherit;margin:5px 0 10px}
+textarea{min-height:110px;resize:vertical}label{font-size:12px;color:#b8c9d9;font-weight:650}
+button.primary{background:#28628c;border:1px solid #4d94c3;color:white;border-radius:10px;padding:12px 15px;font-weight:750}
+button.secondary{background:#1b3047;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px}
+button:active{transform:scale(.99)}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:#203d39;color:#9be0bd;font-size:10px;font-weight:800;letter-spacing:.5px}
+.warn{background:#382d1c;color:#f0d39a;padding:10px;border-radius:10px;font-size:12px;line-height:1.5}
+#map{height:390px;border-radius:12px;overflow:hidden;background:#18283a}
+.result{padding:10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.result:last-child{border:0}.code{font-weight:800;color:var(--blue);letter-spacing:.4px}
+a{color:var(--blue)}.hidden{display:none!important}
+footer{padding:20px;text-align:center;color:#71869b;font-size:11px}
+@media(min-width:700px){main{padding:22px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><div class="brand">AIROPERATION <b> / EFB</b></div><h1>Flight operations workspace</h1><div class="sub">Personal flight information · iPad-first prototype</div></header>
+<nav id="tabs">
+<button class="active" data-view="home">Overview</button><button data-view="flight">Flight & map</button><button data-view="airports">Airports</button><button data-view="library">AIP library</button>
+</nav>
+<main>
+<section id="home" class="view active">
+<div class="grid three">
+<div class="card"><div class="metric" id="savedCount">0</div><div class="metriclabel">Saved flight plans</div></div>
+<div class="card"><div class="metric">ICAO + IATA</div><div class="metriclabel">Dual-code airport search</div></div>
+<div class="card"><div class="metric">Offline-ready</div><div class="metriclabel">App shell and saved plans</div></div>
+</div>
+<div class="card"><h2>Quick flight lookup</h2><label>Flight number or registration</label><input id="quickSearch" placeholder="e.g. BAW123 / SE-ABC"><button class="primary" onclick="goFlight()">Search / open flight workspace</button><p class="tiny">Live flight-plan retrieval is not connected in this prototype. Search fields and manual FPL import are ready for a data-provider integration.</p></div>
+<div class="card"><h2>Latest saved plans</h2><div id="recentPlans" class="muted">No saved plans yet.</div></div>
+<div class="warn"><b>Operational status:</b> Prototype only. Not approved or suitable as an operational EFB, navigation source, dispatch tool or substitute for current official AIP, NOTAM, charts, weather or operator procedures.</div>
+</section>
+<section id="flight" class="view">
+<div class="card"><h2>Flight lookup</h2><label>Flight number, registration or callsign</label><input id="flightQuery" placeholder="e.g. BAW123 / SE-ABC / SPEEDBIRD123">
+<div class="row"><button class="primary" onclick="lookupFlight()">Look up</button><button class="secondary" onclick="document.getElementById('fplFile').click()">Import FPL file</button></div>
+<input type="file" id="fplFile" accept=".txt,.fpl,.pdf" class="hidden">
+<p class="tiny">Provider connection is not yet configured. A public flight tracker is not necessarily the filed ATS flight plan.</p>
+</div>
+<div class="card"><h2>Import ICAO flight plan text</h2><label>Paste FPL / ICAO Item 7–18 text</label><textarea id="fplText" placeholder="(FPL-ABC123-IS&#10;-A320/M-SDE2E3FGHIJ2J3J4RWXY/LB1&#10;-ESMS1200&#10;-N0450F350 DCT ...&#10;-EDDF0130 ... )"></textarea>
+<div class="row"><button class="primary" onclick="parseFpl()">Parse and display route</button><button class="secondary" onclick="clearFpl()">Clear</button></div>
+<div id="parseStatus" class="tiny"></div>
+</div>
+<div class="card"><h2>Route map</h2><div id="map"></div><div id="routeSummary" class="tiny" style="margin-top:10px">Import an FPL or add route points to display a route.</div></div>
+<div class="card"><h2>Route details</h2><div id="routeDetails" class="muted">No route loaded.</div><button class="secondary" onclick="savePlan()">Save current plan</button></div>
+</section>
+<section id="airports" class="view">
+<div class="card"><h2>Airport search</h2><label>ICAO or IATA code / airport name</label><input id="airportQuery" placeholder="ESMS / MMX / Malmö" oninput="searchAirports()"><div id="airportResults"></div></div>
+<div class="card"><h2>Airport information</h2><div id="airportDetail" class="muted">Choose an airport to see the basic directory record.</div></div>
+</section>
+<section id="library" class="view">
+<div class="card"><h2>AIP document library</h2><p class="muted">This is the planned structure for official national AIP source material.</p>
+<label>Country / authority</label><select id="country"><option value="">Select country</option><option>Sweden — LFV</option><option>Denmark — Naviair</option><option>Norway — Avinor</option><option>United Kingdom — NATS</option><option>Germany — DFS</option><option>Spain — ENAIRE</option><option>United States — FAA</option><option>Canada — NAV CANADA</option></select>
+<label>Document type</label><select id="docType"><option>AIP</option><option>AIP Amendment</option><option>AIP Supplement</option><option>AIC</option><option>Charts</option></select>
+<label>Official source URL</label><input id="sourceUrl" placeholder="https://...">
+<button class="primary" onclick="addSource()">Add source to watchlist</button><div id="sources"></div>
+<p class="tiny">Automatic downloads require source-by-source adapters, and must respect each authority's access terms, publication cycle and document licensing.</p>
+</div>
+</section>
+</main>
+<footer>AIROPERATION EFB · Prototype build 0.1 · Verify all aeronautical information against current official sources.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const airports=[
+{icao:"ESMS",iata:"MMX",name:"Malmö",country:"Sweden",lat:55.5363,lon:13.3762},
+{icao:"EKCH",iata:"CPH",name:"Copenhagen Kastrup",country:"Denmark",lat:55.6181,lon:12.6561},
+{icao:"EDDF",iata:"FRA",name:"Frankfurt",country:"Germany",lat:50.0379,lon:8.5622},
+{icao:"EGLL",iata:"LHR",name:"London Heathrow",country:"United Kingdom",lat:51.4700,lon:-0.4543},
+{icao:"LEMD",iata:"MAD",name:"Madrid Barajas",country:"Spain",lat:40.4983,lon:-3.5676},
+{icao:"OMDB",iata:"DXB",name:"Dubai International",country:"United Arab Emirates",lat:25.2532,lon:55.3657},
+{icao:"KJFK",iata:"JFK",name:"New York JFK",country:"United States",lat:40.6413,lon:-73.7781},
+{icao:"CYYZ",iata:"YYZ",name:"Toronto Pearson",country:"Canada",lat:43.6777,lon:-79.6248},
+{icao:"VHHH",iata:"HKG",name:"Hong Kong",country:"Hong Kong",lat:22.3080,lon:113.9185},
+{icao:"YSSY",iata:"SYD",name:"Sydney",country:"Australia",lat:-33.9399,lon:151.1753}
+];
+let map=null, routeLine=null, markers=[], currentRoute=[], currentFpl="", currentIdent="";
+const $=id=>document.getElementById(id);
+function initMap(){if(!window.L)return;map=L.map('map').setView([35,15],2);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);}
+function showView(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===v));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.view===v));if(v==='flight'&&map)setTimeout(()=>map.invalidateSize(),150)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showView(b.dataset.view));
+function goFlight(){ $('flightQuery').value=$('quickSearch').value;showView('flight');$('flightQuery').focus(); }
+function lookupFlight(){let q=$('flightQuery').value.trim();if(!q){alert('Enter a flight number, registration or callsign.');return}currentIdent=q;$('parseStatus').textContent='Lookup requested for '+q+'. No live provider is connected yet; import the filed FPL text below or connect a licensed data provider.'}
+function searchAirports(){let q=$('airportQuery').value.trim().toLowerCase();let hits=airports.filter(a=>!q||[a.icao,a.iata,a.name,a.country].some(v=>v.toLowerCase().includes(q)));$('airportResults').innerHTML=hits.map(a=>`<div class="result" onclick="showAirport('${a.icao}')"><div><b>${a.name}</b><div class="tiny">${a.country}</div></div><div style="text-align:right"><span class="code">${a.icao}</span><br><span class="tiny">${a.iata}</span></div></div>`).join('')||'<p class="muted">No match in the starter directory.</p>'}
+function showAirport(code){let a=airports.find(x=>x.icao===code);if(!a)return;$('airportDetail').innerHTML=`<div class="row"><div><div class="metric">${a.icao}</div><div class="tiny">ICAO</div></div><div><div class="metric">${a.iata}</div><div class="tiny">IATA</div></div></div><h3>${a.name}</h3><p class="muted">${a.country}</p><p class="tiny">Directory coordinates: ${a.lat.toFixed(4)}, ${a.lon.toFixed(4)}. Not an operational airport data record.</p><button class="secondary" onclick="showOnMap('${a.icao}')">Show on route map</button>`}
+function showOnMap(code){let a=airports.find(x=>x.icao===code);if(!a)return;showView('flight');setTimeout(()=>{if(map){map.setView([a.lat,a.lon],7);L.marker([a.lat,a.lon]).addTo(map).bindPopup(a.icao+' / '+a.iata+' — '+a.name).openPopup()}},180)}
+function parseFpl(){let raw=$('fplText').value.trim();if(!raw){$('parseStatus').textContent='Paste an ICAO flight plan first.';return}currentFpl=raw;let clean=raw.replace(/\r/g,' ').replace(/\n/g,' ').replace(/\s+/g,' ');let parts=clean.split('-').filter(Boolean);let routePart=parts.find(p=>/DCT|[A-Z]{2,5}\d?/.test(p)&&p.length>8)||'';let tokens=routePart.trim().split(/\s+/);let route=tokens.filter(t=>/^[A-Z0-9]{2,7}$/.test(t)&&!['DCT','IFR','VFR','Z','Y'].includes(t));currentRoute=route;$('parseStatus').textContent='Text imported. Basic token extraction completed; verify all fields manually. This is not a validated ICAO FPL decoder.';$('routeDetails').innerHTML=`<div><b>Identifier:</b> ${escapeHtml(currentIdent||'Not specified')}</div><div><b>Route tokens:</b> ${route.map(escapeHtml).join(' → ')||'No route tokens detected'}</div><div class="tiny" style="margin-top:8px">Original FPL retained in this session. Parser is preliminary and may misidentify tokens.</div>`;$('routeSummary').textContent=route.length+' route tokens extracted. Geographic plotting requires waypoint coordinates from a verified navigation database.';drawKnownRoute(route)}
+function drawKnownRoute(tokens){if(!map)return;markers.forEach(m=>map.removeLayer(m));markers=[];if(routeLine){map.removeLayer(routeLine);routeLine=null}let pts=tokens.map(t=>airports.find(a=>a.icao===t||a.iata===t)).filter(Boolean);if(pts.length){pts.forEach(a=>markers.push(L.marker([a.lat,a.lon]).addTo(map).bindPopup(a.icao+' / '+a.iata)));if(pts.length>1)routeLine=L.polyline(pts.map(a=>[a.lat,a.lon]),{color:'#e4bd70',weight:3,dashArray:'7 7'}).addTo(map);map.fitBounds(pts.map(a=>[a.lat,a.lon]),{padding:[25,25]});$('routeSummary').textContent=pts.length+' recognized airports plotted. Enroute waypoint tokens not yet geocoded.'}}
+function clearFpl(){$('fplText').value='';$('parseStatus').textContent='';$('routeDetails').textContent='No route loaded.';currentRoute=[]}
+function savePlan(){if(!currentFpl&&!currentIdent){alert('Import a flight plan or enter an identifier first.');return}let plans=JSON.parse(localStorage.getItem('ao_plans')||'[]');plans.unshift({id:Date.now(),ident:currentIdent||'Imported FPL',date:new Date().toISOString(),fpl:currentFpl,route:currentRoute});localStorage.setItem('ao_plans',JSON.stringify(plans.slice(0,30)));refreshPlans();alert('Plan saved on this device.')}
+function refreshPlans(){let p=JSON.parse(localStorage.getItem('ao_plans')||'[]');$('savedCount').textContent=p.length;$('recentPlans').innerHTML=p.length?p.slice(0,5).map(x=>`<div class="result"><b>${escapeHtml(x.ident)}</b><span class="tiny">${new Date(x.date).toLocaleDateString()}</span></div>`).join(''):'No saved plans yet.'}
+function addSource(){let c=$('country').value,u=$('sourceUrl').value.trim(),d=$('docType').value;if(!c||!u){alert('Choose a country and enter an official source URL.');return}try{new URL(u)}catch(e){alert('Enter a valid URL.');return}let s=JSON.parse(localStorage.getItem('ao_sources')||'[]');s.push({c,u,d});localStorage.setItem('ao_sources',JSON.stringify(s));renderSources();$('sourceUrl').value=''}
+function renderSources(){let s=JSON.parse(localStorage.getItem('ao_sources')||'[]');$('sources').innerHTML=s.map(x=>`<div class="result"><div><b>${escapeHtml(x.c)}</b><div class="tiny">${escapeHtml(x.d)}</div></div><a href="${escapeHtml(x.u)}" target="_blank" rel="noopener">Open source ↗</a></div>`).join('')}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('fplFile').addEventListener('change',async e=>{let f=e.target.files[0];if(!f)return;if(f.name.toLowerCase().endsWith('.pdf')){$('parseStatus').textContent='PDF selected. Browser prototype cannot reliably extract PDF text yet; copy the FPL text into the field or use a future PDF extraction service.';return}$('fplText').value=await f.text();parseFpl()});
+initMap();searchAirports();refreshPlans();renderSources();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
