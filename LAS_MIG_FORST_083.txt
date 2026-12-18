@@ -1,0 +1,43 @@
+AIROPERATION EFB 0.8.3 — iPad TEST
+Denna patch uppdaterar installerad version 0.8.2.
+Extrahera zipfilen och ladda upp innehållet till GitHub-repository-roten.
+Bevara planner-mappen och tidigare filer; Commit changes.
+Kontrollera 0.8.3 i appen. Stäng och öppna appen vid behov.
+
+NYTT: IMPORTERA EN NATIONELL AIP-ZIP
+Under AIP & Charts finns Import an entire AIP archive.
+1. Hämta originalarkivet från en officiell nationell AIS-källa där
+   nedladdning/lokal lagring är tillåten. Sverige: LFV AIP Offline,
+   https://aro.lfv.se/Editorial/View/ZIP .
+   Kontrollera att arkivet är rätt och aktuell utgåva.
+2. Ange källa, utgåvans effektiva datum och nästa effektiva datum enligt
+   officiell källa. Bekräfta att du har rätt att lagra materialet.
+3. Välj ZIP-arkivet och Index & store archive. Originalarkiv och index
+   sparas i IndexedDB på den enhet där du gör importen, inte på GitHub.
+4. Välj flygplatser i Flight setup. I Flight Deck visas kartreferenser
+   som matchar varje ICAO och kontrollerat datumintervall. Klicka på
+   kartan: dess original-PDF extraheras lokalt, checksumma kontrolleras,
+   dokumentet öppnas i kartvisaren eller via Open original PDF in new tab.
+5. Vid ny utgåva: importera nytt arkiv, kontrollera datumen och radera
+   inaktuella arkiv från AIP & Charts. Ingen schemalagd eller automatisk
+   hämtning / AIRAC-kontroll är ansluten ännu.
+
+Breda regioner: importen kan känna igen en uttrycklig Charts/AD/ICAO-
+struktur oavsett land. Annan filnamnsstruktur måste ge en entydig match
+mot lokala flygplatsregistret och kartkategori. Okända/otydliga filnamn
+hoppas över; det betyder inte att publikationen saknar kartor.
+Den befintliga flygplatsdatabasen är europeisk. Faktisk planering och
+kartval för Afrika, Mellanöstern och Eurasien kräver utökad flygplats-
+och aeronautisk databas samt eventuellt landspecifika filimporter.
+
+Tekniska begränsningar: ZIP32 (inte ZIP64, krypterad eller multipart),
+upp till 2 GB arkiv och 64 MB per PDF, ofullständigt/otydligt index
+avvisas eller hoppas över, beroende på filstruktur. Webbläsarens kvot
+och stöd för raw DEFLATE påverkar import/visning. Uppdaterade statiska
+resurser får versionsparametrar för att minska blandning av cacheversioner.
+
+TESTSTATUS: Kodsyntax, ZIP central directory, DEFLATE, okomprimerad
+PDF, CRC, syntetiska exempel för ICAO-koder i flera regioner, cachemanifest
+och tidigare ruttester kontrollerade. Inget officiellt AIP-arkiv har
+installerats eller live-testats; verkligt arkivformat och iPad-lagring
+måste testas på marken. Inga kartor följer med. Inte för navigation.

@@ -79,12 +79,20 @@ function closeChart(){
  $('chart-workspace').hidden=true;$('chart-frame').hidden=true;$('chart-frame').removeAttribute('src');activeAirport=null;chartActive=null;activeKey=null;visibleCharts=[];map.invalidateSize();
 }
 $('chart-close').onclick=()=>{closeChart();renderDeck()};
-function previewChart(c){
- activeKey=c.key;const f=$('chart-frame');const direct=$('chart-direct');if(direct){direct.href=c.href;direct.hidden=false}
+async function previewChart(c){
+ activeKey=c.key;const f=$('chart-frame');const direct=$('chart-direct');const requestKey=c.key;
+ if(c.origin==='archive'){
+  f.hidden=true;f.removeAttribute('src');if(direct)direct.hidden=true;$('chart-placeholder').hidden=false;$('chart-placeholder').textContent='Reading original PDF from local archive…';
+  // Update navigation immediately; do not let an earlier decode replace another selection.
+  const k=visibleCharts.findIndex(x=>x.key===requestKey);$('chart-prev').disabled=k<=0;$('chart-next').disabled=k<0||k>=visibleCharts.length-1;
+  try{const href=await window.resolveArchiveChart(c);if(activeKey!==requestKey||$('chart-workspace').hidden)return;c={...c,href}}
+  catch(e){if(activeKey===requestKey){$('chart-placeholder').hidden=false;$('chart-placeholder').textContent='Could not open archived PDF: '+e.message+' · Consult original AIS.'}return}
+ }
+ if(direct){direct.href=c.href;direct.hidden=false}
  const online=c.origin==='online';const placeholder=$('chart-placeholder');
  if(online&&!c.embed){f.hidden=true;f.removeAttribute('src');placeholder.hidden=false;placeholder.replaceChildren();const block=el('div');block.append(el('h2',c.name),el('p','Online original · '+c.source+' · effective '+c.effective+' · until '+c.validUntil+' · verify source currency'));const a=el('a','Open original chart');a.href=c.href;a.target='_blank';a.rel='noopener noreferrer';block.append(a);placeholder.append(block)}
  else{f.src=c.href;f.dataset.chart='1';window.airoDisplay?.apply();f.hidden=false;placeholder.hidden=true}
- $('chart-subheading').textContent=c.name+' · '+c.effective+(c.origin==='online'?' · online original · until '+c.validUntil:' · local PDF')+' · verify currency';
+ $('chart-subheading').textContent=c.name+' · '+c.effective+(c.origin==='online'?' · online original · until '+c.validUntil:c.origin==='archive'?' · archive PDF · issue until '+c.validUntil:' · local PDF')+' · verify currency';
  for(const r of $('chart-picker').querySelectorAll('[data-key]'))r.classList.toggle('picked',r.dataset.key===c.key);
  const i=visibleCharts.findIndex(x=>x.key===activeKey);$('chart-prev').disabled=i<=0;$('chart-next').disabled=i<0||i>=visibleCharts.length-1;
 }

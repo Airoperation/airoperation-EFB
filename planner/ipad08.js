@@ -6,7 +6,13 @@ extra.innerHTML=`
 <p class="small">Open the national AIS portal. Import original PDFs only if permitted; the app does not download, validate or update the publications automatically.</p>
 <div id="ais-links" class="ais-links"></div>
 <h2>European chart catalog</h2><p class="small">Import one authorised chart index for any number of ICAO airports. Charts will be matched to the airports in your flight plan, including alternates. Online links are not offline PDFs.</p><div id="catalog-status" role="status" class="small"></div><label>Licensed chart index (.json)<input id="catalog-file" type="file" accept=".json,application/json"></label><label class="setting-toggle"><input id="catalog-rights" type="checkbox"> I am authorised to use these chart references and any permitted embedded views.</label><div class="actions"><button id="catalog-import">Import chart index</button><button id="catalog-remove" class="quiet">Remove chart index</button><button id="catalog-example" class="quiet">Catalog format</button></div>
-<h2>Import chart for offline use</h2>
+<h2>Import an entire AIP archive</h2><p class="small">Select a permitted national AIS ZIP. The EFB indexes recognisable airport chart filenames, and stores the original archive on this device. No uploads to GitHub. Date windows and categories are not independently validated.</p><p><a href="https://aro.lfv.se/Editorial/View/ZIP" target="_blank" rel="noopener noreferrer">Sweden · LFV AIP Offline</a></p>
+<label>Source / national AIS and publication label<input id="archive-source" maxlength="180" placeholder="Authority and issue reference"></label>
+<div class="two"><label>Issue effective date<input id="archive-from" type="date"></label><label>Next effective date (exclusive)<input id="archive-until" type="date"></label></div>
+<label>National AIP ZIP archive<input id="archive-file" type="file" accept=".zip,application/zip"></label>
+<label class="setting-toggle"><input id="archive-rights" type="checkbox"> I have checked the publication dates and have permission to store and use these materials locally.</label>
+<button id="archive-add">Index &amp; store archive</button><p class="small" id="archive-status" role="status"></p><div id="archive-list"></div>
+<h2>Import a single chart for offline use</h2>
 <div class="two"><label>ICAO airport<input id="local-icao" maxlength="4" placeholder="ESMS" autocapitalize="characters"></label><label>Category<select id="local-category"><option>Airport / Taxi</option><option>SID</option><option>STAR</option><option>Approach</option><option>SID / STAR</option><option>Other</option></select></label></div>
 <label>Original chart title<input id="local-title" maxlength="180" placeholder="As published"></label>
 <div class="two"><label>Effective date (from chart)<input type="date" id="local-date"></label><label>Runway (optional)<input id="local-rwy" maxlength="20" placeholder="17 / 35"></label></div>
@@ -58,10 +64,10 @@ function catalogStatus(){
  $('catalog-status').textContent=onlineCatalog.provider+' · '+current.length+' date-window matches / '+onlineCatalog.charts.length+' online chart references · '+new Set(current.map(c=>c.icao)).size+' airports. Dates supplied by provider; not independently validated.';
 }
 window.localChartIndex=async ordered=>{
- localCharts=await chartStore('readonly',s=>s.getAll());const index={},today=new Date().toISOString().slice(0,10);
+ localCharts=await chartStore('readonly',s=>s.getAll());const index={},today=new Date().toISOString().slice(0,10);const arch=typeof window.archiveChartIndex==='function'?await window.archiveChartIndex(ordered,today):{};
  for(const [,p] of ordered){
-  const list=localCharts.filter(c=>c.icao===p.code),links=(onlineCatalog?.charts||[]).filter(c=>c.icao===p.code&&effectiveNow(c,today));
-  index[p.code]={ready:list.length+links.length>0,charts:[...list.map(c=>({...c,blob:undefined,href:chartUrl(c),origin:'local'})),...links],localCount:list.length,onlineCount:links.length,effective:'Imported; verify source currency',info:window.chartSourceLinks(p)}
+  const fromArchive=arch[p.code]||[];const list=localCharts.filter(c=>c.icao===p.code),links=(onlineCatalog?.charts||[]).filter(c=>c.icao===p.code&&effectiveNow(c,today));
+  index[p.code]={ready:list.length+links.length+fromArchive.length>0,charts:[...list.map(c=>({...c,blob:undefined,href:chartUrl(c),origin:'local'})),...fromArchive,...links],localCount:list.length+fromArchive.length,onlineCount:links.length,effective:'Imported; verify source currency',info:window.chartSourceLinks(p)}
  }
  return index;
 };
@@ -97,7 +103,7 @@ let terrain=false;const terrainNotice=el('div','','terrain-notice');terrainNotic
 function terrainMessage(t){terrainNotice.textContent=t;terrainNotice.hidden=!terrain}
 $('terrain-toggle').onclick=()=>{terrain=!terrain;$('terrain-toggle').setAttribute('aria-pressed',String(terrain));if(terrain){topo.addTo(map);terrainMessage('Online topographic reference · NOT terrain clearance')}else{map.removeLayer(topo);terrainNotice.hidden=true}};
 topo.on('tileerror',()=>{if(terrain)terrainMessage('Some terrain tiles unavailable · reference map underneath')});
-const offlineFiles='airoperation-08-2-20261218';
+const offlineFiles='airoperation-08-3-20261218';
 async function offlineStatus(){let ok=false;try{ok='caches'in window&&await caches.has(offlineFiles)&&!!(await (await caches.open(offlineFiles)).match(new URL('./planner/world.json',location.href)))}catch{}const msg=ok?'Offline app and bundled map files cached on this device.':('Offline cache not confirmed. Open Data / Offline to prepare it.');$('offline-state').textContent=ok?'· Local map cache ready':'· Offline not confirmed';$('offline-detail').textContent=msg}
 $('settings-open').onclick=()=>{$('offline-dialog').showModal();offlineStatus();const s=window.airoDisplay.read();$('display-bright').value=s.brightness||100;$('display-invert').checked=!!s.invert};
 $('offline-close').onclick=()=>$('offline-dialog').close();$('offline-charts').onclick=()=>{$('offline-dialog').close();window.openAipLibrary()};$('offline-import').onclick=()=>{$('offline-dialog').close();$('open-layer-import').click()};
