@@ -24,7 +24,7 @@ extra.innerHTML=`
 </dialog>
 <dialog id="offline-dialog" class="ring-dialog wide-dialog"><div class="panel-head"><h2>Data / Offline</h2><button id="offline-close" class="quiet">Close</button></div>
 <p id="offline-detail" role="status"></p><button id="offline-save">Prepare offline app + map database</button>
-<p class="small">Bundled map, airports, runways and navaids are reference data, not AIRAC-verified. Imported GeoJSON and original PDFs use local device storage. Online topographic tiles, AIS portals, METAR/TAF and NOTAM are not cached. Browser storage can be cleared or evicted.</p>
+<p class="small">Bundled map, airports, runways and navaids are reference data, not AIRAC-verified. Imported GeoJSON and original PDFs use local device storage. Online topographic tiles and AIS portals are not cached. Live METAR/TAF require an internet connection and are not saved offline. NOTAM is not connected. Browser storage can be cleared or evicted.</p>
 <button id="offline-import" class="quiet">Import enroute / airspace data</button> <button id="offline-charts" class="quiet">Manage local PDFs</button>
 <h2>Display</h2><button id="legal-show" class="quiet">Show full legal notice</button><label>Visual brightness <input type="range" min="35" max="100" step="5" id="display-bright"></label><label class="setting-toggle"><input type="checkbox" id="display-invert"> Invert display</label><p class="small">Changes visual filters only.</p>
 </dialog>

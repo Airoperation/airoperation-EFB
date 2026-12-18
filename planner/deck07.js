@@ -43,7 +43,7 @@ function renderDeck(ordered=deckOrder){
    const b=btn(label+(cat==='Info'?'':pin?' ★'+pin:list.length?' '+list.length:''),()=>openChartWorkspace(p,cat),'deck-button'+(activeAirport?.code===p.code&&activeCategory===cat?' deck-selected':''));
    b.title=label==='INFO'?'Airport information and original AD2 sections':label+' charts';actions.append(b);
   }
-  card.append(actions,el('div',d?.ready?(d.localCount||0)+' local PDF(s) · '+(d.onlineCount||0)+' online references · verify currency':'No chart data connected','small'));
+  card.append(actions,btn('Weather · METAR / TAF',()=>window.airoWeather?.open(p),'wx-deck-button'),el('div',d?.ready?(d.localCount||0)+' local PDF(s) · '+(d.onlineCount||0)+' online references · verify currency':'No chart data connected','small'));
   const sources=d?.info||window.chartSourceLinks?.(p)||[];for(const src of sources){const a=el('a',src.title,'airport-source');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a)}
   if(d?.ready){
    const runway=runwayOptions(d.charts,plan.runwayByAirport[p.code]||'');const lab=el('label','Runway · chart filter');lab.append(runway);card.append(lab);

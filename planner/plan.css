@@ -39,3 +39,17 @@ body.chart-expanded #chart-picker{display:none!important}
 body.legal-dismissed #legal-footer{display:none!important}
 body.legal-dismissed main{height:calc(100dvh - 95px)}
 @media(max-width:719px){#legal-footer{align-items:flex-start;flex-direction:column}#legal-ack{max-width:none}body.legal-dismissed main{height:auto}body.legal-dismissed .full .map-area{height:calc(100dvh - 95px)}}
+
+/* 0.8.4 weather briefing: matching existing navy / brass palette */
+.weather-dialog{max-width:680px;width:calc(100% - 28px);max-height:88vh;max-height:88dvh;overflow:auto;box-sizing:border-box}
+.weather-dialog .panel-head{position:sticky;top:-17px;background:#192d40;z-index:1;padding:8px 0}
+.weather-dialog a{color:var(--blue)}.wx-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.wx-toolbar button,.wx-deck-button{min-height:44px}
+.wx-deck-button{width:100%;margin-bottom:7px;background:#294359;color:#e8f1f7;border:1px solid #4d6374}
+.weather-dialog .wxcard{padding:12px;border:1px solid #465d70;border-radius:9px;margin:10px 0;background:#122432}
+.weather-dialog .wxcard h2{color:#eddfc7;font-size:17px;margin:0 0 2px}
+.weather-dialog .wxcard p{margin:4px 0;overflow-wrap:anywhere}
+.wx-report{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.wx-report h3{margin:0 0 5px;color:#e4c28e;font-size:13px;letter-spacing:1px}
+.weather-dialog .wxcard pre{font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;margin:8px 0 2px;padding:10px;border-radius:5px}
+.weather-dialog .wxwarn{font-size:13px}

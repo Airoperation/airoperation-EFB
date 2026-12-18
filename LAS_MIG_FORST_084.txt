@@ -1,0 +1,36 @@
+AIROPERATION EFB 0.8.4 — Live Weather Integration · iPad TEST
+
+Uppdatering till befintlig GitHub-version 0.8.3 (inte en komplett installation).
+1. Extrahera ZIP-filen på datorn.
+2. Öppna befintliga airoperation/airoperation-EFB på GitHub.
+3. Klicka Add file > Upload files.
+4. Dra in innehållet i den extraherade mappen, inklusive planner-mappen
+   (inte själva zipfilen och inte den yttre mappen). Bevara mappstrukturen.
+5. Klicka Commit changes. Vänta tills GitHub Pages byggt klart.
+6. Öppna https://airoperation.github.io/airoperation-EFB/ och kontrollera
+   att versionen är 0.8.4. Ladda om vid behov. Prova först på datorn.
+
+VÄDER
+Välj flygplatser under Flight setup. METAR och TAF begärs automatiskt,
+även för alternates, via befintlig Cloudflare Worker.
+Weather öppnar alla valda flygplatsers rapporter från kartans verktygsrad.
+Weather på ett flygplatskort, i kartans popup eller i chart-vyn öppnar
+rapporten för just den flygplatsen. METAR först, TAF direkt under.
+Refresh METAR & TAF hämtar på nytt för flygplatserna i den aktuella vyn.
+En kort väntetid efter hämtning begränsar upprepade API-anrop.
+Rapporter visas i råformat; källans observationstid, utfärdandetid,
+giltighetsintervall och hämtningstid visas när tillgängliga, i UTC.
+METAR får en åldersvarning efter 90 minuter (endast en visuell
+försiktighetsåtgärd, inte en operativ giltighetsregel). TAF har
+varning om giltighetsperioden slutat, inte börjat eller inte kan läsas.
+Fungerar där NOAA Aviation Weather Center tillhandahåller data.
+Ingen permanent vädercache. Vid offline visas tydlig varning på
+eventuella rapporter från den aktuella sessionen.
+Cloudflare-koden behöver inte ändras för denna patch.
+
+TEST: JS-syntax, gamla ruttester, simulerade Worker-svar inklusive
+fel, bortfall, ålder, utgången TAF, fel ICAO, manuell refresh och offline
+samt statiskt cachemanifest kontrollerade. Inte testat i riktig iPad-
+webbläsare eller mot live-Worker från den nya appen. Verifiera på marken.
+NOTAM, direkta AIP/AIRAC-anslutningar och validerad navdata saknas fortfarande.
+Utvecklingsprototyp, inte för operativ navigering eller officiell briefing.

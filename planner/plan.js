@@ -40,7 +40,7 @@ function markClosed(p){if(closed(p))plan.closed=plan.closed.filter(x=>x.id!==p.i
 function airportPopup(p){
  const box=el('div');box.append(el('strong',p.code+' · '+p.name),el('p',p.country+' · OurAirports; not validated'));
  const a=el('a','Open AIP & Charts');a.href='#charts';a.onclick=e=>{e.preventDefault();window.openAipLibrary?.(p.code)};box.append(a,el('br'));
- box.append(btn('Range rings',()=>openRingDialog(p)),el('br'));
+ box.append(btn('Weather',()=>window.airoWeather?.open(p)),el('br'),btn('Range rings',()=>openRingDialog(p)),el('br'));
  box.append(btn(closed(p)?'Remove manual warning':'Mark manually closed',()=>{markClosed(p);map.closePopup()}));
  return box
 }
@@ -108,7 +108,7 @@ function field(container,key,title,p,onSelect,onRemove){
   const selected=el('div',undefined,'chosen');selected.append(el('strong',p.code),el('span',p.name+(closed(p)?' · MANUAL CLOSURE':'')));
   const charts=el('a','Charts');charts.href='#charts';charts.onclick=e=>{e.preventDefault();window.openAipLibrary?.(p.code)};
   selected.append(charts,btn('×',onRemove));wrap.append(selected);
-  const tools=el('div',undefined,'actions');tools.append(btn('Show on map',()=>map.setView([p.lat,p.lon],7)),btn('Rings',()=>openRingDialog(p)),btn(closed(p)?'Remove red cross':'Mark closed',()=>markClosed(p)));wrap.append(tools);
+  const tools=el('div',undefined,'actions');tools.append(btn('Weather',()=>window.airoWeather?.open(p)),btn('Show on map',()=>map.setView([p.lat,p.lon],7)),btn('Rings',()=>openRingDialog(p)),btn(closed(p)?'Remove red cross':'Mark closed',()=>markClosed(p)));wrap.append(tools);
  }else{
   const input=el('input');input.placeholder='ICAO / IATA / name';codeInput(input);input.id='field-'+key;lab.htmlFor=input.id;
   const results=el('div',undefined,'results');const update=e=>{if(e?.isComposing)return;uppercaseInput(input,e);resultList(results,search(input.value,airports),onSelect)};input.oninput=update;input.addEventListener('compositionend',update);wrap.append(input,results);
@@ -162,30 +162,5 @@ $('import').onclick=()=>$('importfile').click();$('importfile').onchange=async()
 renderFields();renderLists();draw();
 window.addEventListener('DOMContentLoaded',()=>{Promise.all(['world','airports','navaids'].map(n=>fetch('./planner/'+n+'.json').then(r=>{if(!r.ok)throw Error('Read error '+n);return r.json()}))).then(([world,ap,nv])=>{worldLayer=L.geoJSON(world,{pane:'baseGeo',interactive:false,style:{color:'#647b80',weight:.7,fillColor:'#465957',fillOpacity:1}}).addTo(map);applyMapTheme();airports=ap.filter(validPoint);nav=nv.filter(validPoint);ready=true;drawLayers();draw();fitPlan();status(airports.length+' airports and '+nav.length+' navaids ready. Not AIRAC verified.')}).catch(e=>status('Could not load map data: '+e.message));});
 
-let briefing=null;
-try{briefing=JSON.parse(localStorage.getItem('airoperation-weather06')||'null')}catch{}
-function renderWeather(){
- const box=$('weather-results');box.replaceChildren();if(!briefing)return;
- const codes=[...new Set(selectedAirports().map(p=>p.code))].sort();
- const same=JSON.stringify(codes)===JSON.stringify(briefing.airports);
- box.append(el('p',same?'Saved briefing – check times and validity before use.':'Saved briefing does not match selected airports. Retrieve again.','wxwarn'));
- for(const code of briefing.airports||[]){
-  const chunk=el('div',undefined,'wxcard');chunk.append(el('strong',code));
-  for(const kind of ['metar','taf']){
-   const p=briefing[kind];chunk.append(el('div',kind.toUpperCase()+' · '+(p?.retrieved_utc||'not retrieved'),'small'));
-   if(p?.error){chunk.append(el('p','Retrieval error: '+p.error,'wxwarn'));continue}
-   const rows=(p?.reports||[]).filter(r=>r.icao===code);
-   if(!rows.length)chunk.append(el('p','No report returned (not proof that no report exists)','wxwarn'));
-   for(const r of rows)chunk.append(el('pre',r.raw));
-  }
-  box.append(chunk)
- }
- const a=el('a','Source: Aviation Weather Center');a.href='https://aviationweather.gov/data/api/';a.target='_blank';a.rel='noopener';box.append(a)
-}
-$('weather').onclick=()=>{
- const ids=[...new Set(selectedAirports().map(p=>p.code))];
- if(!ids.length){status('Select at least one airport first.');return}
- window.open('https://aviationweather.gov/metar/','_blank','noopener');
- status('External weather source opened. No live reports were retrieved here. Selected ICAO codes: '+ids.join(' '));
-};
-renderWeather();
+// Weather module owns retrieval and rendering; older local briefings are not used.
+function renderWeather(){window.airoWeather?.syncFlight()}
