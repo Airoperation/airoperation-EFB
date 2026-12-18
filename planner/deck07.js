@@ -31,7 +31,7 @@ function renderDeck(ordered=deckOrder){
  const root=$('flight-chart-list');root.replaceChildren();
  const uniqueCodes=[...new Set(ordered.map(([,p])=>p.code))];
  const n=uniqueCodes.filter(c=>flightChartData[c]?.ready).length;
- $('deck-summary').textContent=uniqueCodes.length?n+'/'+uniqueCodes.length+' airports with locally imported charts. Currency not verified.':'Select airports in Flight setup.';
+ $('deck-summary').textContent=uniqueCodes.length?n+'/'+uniqueCodes.length+' airports with chart references or local PDFs. Currency not verified.':'Select airports in Flight setup.';
  $('prepare-flight').disabled=preparing||!uniqueCodes.length;
  for(const [role,p] of ordered){
   const d=flightChartData[p.code];const card=el('section',undefined,'deck-card'+(activeAirport?.code===p.code?' deck-active':''));
@@ -43,7 +43,8 @@ function renderDeck(ordered=deckOrder){
    const b=btn(label+(cat==='Info'?'':pin?' ★'+pin:list.length?' '+list.length:''),()=>openChartWorkspace(p,cat),'deck-button'+(activeAirport?.code===p.code&&activeCategory===cat?' deck-selected':''));
    b.title=label==='INFO'?'Airport information and original AD2 sections':label+' charts';actions.append(b);
   }
-  card.append(actions,el('div',d?.ready?'Local PDFs · '+d.charts.length+' · verify currency':'No local charts imported','small'));
+  card.append(actions,el('div',d?.ready?(d.localCount||0)+' local PDF(s) · '+(d.onlineCount||0)+' online references · verify currency':'No chart data connected','small'));
+  const sources=d?.info||window.chartSourceLinks?.(p)||[];for(const src of sources){const a=el('a',src.title,'airport-source');a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';card.append(a)}
   if(d?.ready){
    const runway=runwayOptions(d.charts,plan.runwayByAirport[p.code]||'');const lab=el('label','Runway · chart filter');lab.append(runway);card.append(lab);
    runway.onchange=()=>{if(runway.value)plan.runwayByAirport[p.code]=runway.value;else delete plan.runwayByAirport[p.code];save();if(activeAirport?.code===p.code)openChartWorkspace(p,activeCategory);else renderDeck()};
@@ -79,8 +80,11 @@ function closeChart(){
 }
 $('chart-close').onclick=()=>{closeChart();renderDeck()};
 function previewChart(c){
- activeKey=c.key;const f=$('chart-frame');f.src=c.href;const direct=$('chart-direct');if(direct){direct.href=c.href;direct.hidden=false}f.dataset.chart='1';window.airoDisplay?.apply();f.hidden=false;$('chart-placeholder').hidden=true;
- $('chart-subheading').textContent=c.name+' · '+c.effective+' · local PDF · verify currency';
+ activeKey=c.key;const f=$('chart-frame');const direct=$('chart-direct');if(direct){direct.href=c.href;direct.hidden=false}
+ const online=c.origin==='online';const placeholder=$('chart-placeholder');
+ if(online&&!c.embed){f.hidden=true;f.removeAttribute('src');placeholder.hidden=false;placeholder.replaceChildren();const block=el('div');block.append(el('h2',c.name),el('p','Online original · '+c.source+' · effective '+c.effective+' · until '+c.validUntil+' · verify source currency'));const a=el('a','Open original chart');a.href=c.href;a.target='_blank';a.rel='noopener noreferrer';block.append(a);placeholder.append(block)}
+ else{f.src=c.href;f.dataset.chart='1';window.airoDisplay?.apply();f.hidden=false;placeholder.hidden=true}
+ $('chart-subheading').textContent=c.name+' · '+c.effective+(c.origin==='online'?' · online original · until '+c.validUntil:' · local PDF')+' · verify currency';
  for(const r of $('chart-picker').querySelectorAll('[data-key]'))r.classList.toggle('picked',r.dataset.key===c.key);
  const i=visibleCharts.findIndex(x=>x.key===activeKey);$('chart-prev').disabled=i<=0;$('chart-next').disabled=i<0||i>=visibleCharts.length-1;
 }
@@ -89,7 +93,7 @@ $('chart-next').onclick=()=>{let i=visibleCharts.findIndex(c=>c.key===activeKey)
 function openChartWorkspace(p,category,preferredKey=null){
  setDeck(true);activeAirport=p;chartActive=p.code;activeCategory=category;chartPlanId=plan.docId;activeKey=null;visibleCharts=[];
  document.body.classList.add('chart-mode');$('chart-workspace').hidden=false;$('chart-heading').textContent=p.code+' · '+p.name;
- $('chart-subheading').textContent=category==='Info'?'Airport information · source references':category+' charts · locally imported PDFs';
+ $('chart-subheading').textContent=category==='Info'?'Airport information · source references':category+' charts · original references / local PDFs';
  const picker=$('chart-picker');picker.replaceChildren();const frame=$('chart-frame');frame.hidden=true;frame.removeAttribute('src');
  const placeholder=$('chart-placeholder');placeholder.hidden=false;placeholder.replaceChildren();
  $('chart-prev').disabled=$('chart-next').disabled=true;
@@ -100,7 +104,7 @@ function openChartWorkspace(p,category,preferredKey=null){
   if(!data?.info?.length)info.append(el('p','No connected AD 2 source retrieved.'));placeholder.append(info);renderDeck();return
  }
  if(!data?.ready){
-  placeholder.textContent='No local charts for this airport. Use AIP & Charts to import an original PDF.';
+  placeholder.replaceChildren();const block=el('div',undefined,'airport-info07');block.append(el('h2',p.code+' · '+p.name),el('p','No chart index or local PDFs for this airport. Open the national AIS portal, or import an authorised chart index for your flight.'));for(const src of data?.info||window.chartSourceLinks?.(p)||[]){const a=el('a',src.title);a.href=src.url;a.target='_blank';a.rel='noopener noreferrer';block.append(a)}block.append(btn('Manage chart sources',()=>window.openAipLibrary?.(p.code),'quiet'));placeholder.append(block);
   renderDeck();return
  }
  const list=data.charts.filter(c=>catMatch(c,category));pinOnly=!preferredKey&&list.some(c=>plan.chartPins.includes(c.key));
@@ -116,7 +120,7 @@ function openChartWorkspace(p,category,preferredKey=null){
    const row=el('div',undefined,'pin-row');row.dataset.key=c.key;
    const label=el('label');const cb=el('input');cb.type='checkbox';cb.checked=plan.chartPins.includes(c.key);cb.setAttribute('aria-label','Pin '+c.name);
    cb.onchange=()=>{if(cb.checked&&!plan.chartPins.includes(c.key))plan.chartPins.push(c.key);if(!cb.checked)plan.chartPins=plan.chartPins.filter(k=>k!==c.key);save();renderDeck();draw()};
-   label.append(cb,document.createTextNode(' Pin'));row.append(label,btn(c.name+(runway.value&&!chartRunways(c).length?' · runway unspecified':''),()=>previewChart(c),'chart-pick'));
+   label.append(cb,document.createTextNode(' Pin'));row.append(label,btn((c.origin==='online'?'Online · ':'Local · ')+c.name+(runway.value&&!chartRunways(c).length?' · runway unspecified':''),()=>previewChart(c),'chart-pick'));
    for(const b of procedureNames(c,runway.value)){const r=el('div',undefined,'named-row');r.append(btn(b.name+' · bookmark',()=>previewChart(c),'procedure-link'),btn('×',()=>{plan.procedureBookmarks=plan.procedureBookmarks.filter(x=>x!==b);save();renderDeck();draw()},'mini'));row.append(r)}
    if(runway.value&&['SID','STAR','Approach','SID / STAR'].includes(c.category)){
     const add=el('input');add.placeholder='Name from original chart';add.maxLength=60;add.setAttribute('aria-label','Name of procedure bookmark');

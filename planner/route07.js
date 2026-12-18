@@ -4,7 +4,7 @@
 const textRouteLayer=L.layerGroup().addTo(map);
 let routeDraftPlan=null;
 function exactFix(code,points){
- const raw=code;code=code.split('/')[0];
+ code=String(code).trim().toUpperCase().split('/')[0];
  const m=code.match(/^(\d{2})(\d{2})([NS])(\d{3})(\d{2})([EW])$/);
  if(m&&+m[2]<60&&+m[5]<60){const lat=(+m[1]+m[2]/60)*(m[3]==='S'?-1:1),lon=(+m[4]+m[5]/60)*(m[6]==='W'?-1:1);if(Math.abs(lat)<=85&&Math.abs(lon)<=180)return {id:'coord-'+code,code,name:code,type:'Coordinate',lat,lon};}
  const list=points.filter(p=>p.code.toUpperCase()===code||p.iata?.toUpperCase()===code);
@@ -75,9 +75,9 @@ function drawTextRoute(){
  }
  $('route-result').textContent=result.legs.length+' segment(s) plotted · '+result.unresolved.length+' unresolved gap(s). '+(result.unresolved.length?'Unresolved: '+result.unresolved.join(' | '):'No inferred SID/STAR or operational clearance.')+' · Sketch only.';
 }
-$('route-text').value=plan.routeText;routeDraftPlan=plan.docId;
-$('plot-route').onclick=()=>{const text=$('route-text').value.trim().toUpperCase();if(text.split(/\s+/).length>200){$('route-result').textContent='Maximum 200 tokens.';return}plan.routeText=text;draw();save();fitPlan()};
+codeInput($('route-text'));$('route-text').value=plan.routeText;routeDraftPlan=plan.docId;
+$('plot-route').onclick=()=>{const text=$('route-text').value.trim().toUpperCase();if(text.split(/\s+/).length>200){$('route-result').textContent='Maximum 200 tokens.';return}$('route-text').value=text;plan.routeText=text;draw();save();fitPlan()};
 $('clear-route').onclick=()=>{plan.routeText='';$('route-text').value='';draw();save()};
 $('route-text').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();$('plot-route').click()}};
-$('route-text').oninput=()=>{$('route-tokens').replaceChildren();$('route-result').textContent='Press Enter / Plot route to check changes. Map shows the last plotted route.'};
+const updateRouteInput=e=>{if(e?.isComposing)return;uppercaseInput($('route-text'),e);$('route-tokens').replaceChildren();$('route-result').textContent='Press Enter / Plot route to check changes. Map shows the last plotted route.'};$('route-text').oninput=updateRouteInput;$('route-text').addEventListener('compositionend',updateRouteInput);
 drawTextRoute();

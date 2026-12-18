@@ -1,0 +1,35 @@
+AIROPERATION EFB 0.8.2 — iPad TEST (samlad uppdatering)
+Denna patch uppdaterar 0.8 (inklusive samtliga ändringar i 0.8.1).
+Extrahera zipfilen och ladda upp innehållet till repository-roten som tidigare.
+Mappen planner ska bevaras. Gamla kartdata och ikoner ska ligga kvar.
+Commit: Airoperation EFB 0.8.2 - chart catalog and screen layout
+Efter publicering: ladda om appen; kontrollera att 0.8.2 visas.
+På iPad kan det krävas att appen stängs helt och startas om när nya service
+workern har laddats. Förlora inte offlineplaner genom att radera webbdata.
+
+ÄNDRINGAR
+- Kodfält/route: automatiska versaler; autokorrigering avstängd.
+- Bekräfta den långa ansvarstexten med "I understand · hide long notice".
+  Valet lagras lokalt och texten kan återställas under Data / Offline.
+  Kort, tydlig varning om testversion finns kvar.
+- Nationell AIS-källänk för flygplatsen i Flight Deck, och EUROCONTROL:s
+  förteckning över AIS-källor för alla länder. Ingen särskild lösning för
+  endast ESMS eller EDDF. Europeisk katalog kan importeras som ett index
+  och filtreras per ICAO, kartkategori, bana och datum.
+- Onlinekarta visar länk till original; inbäddning bara om tillåten av källan
+  och markerad embed: true i det auktoriserade indexet. Onlinekartor är inte
+  offline-PDF:er. Tidigare tillåtna lokala PDF-filer kan fortfarande användas.
+- Inga riktiga chart-indexfiler eller nedladdade kartor följer med. En
+  auktoriserad dataleverantör och åtkomstvillkor behöver fastställas.
+  EUROCONTROL MyEAD / PAMS är en möjlig källa för systemintegration,
+  se https://www.eurocontrol.int/service/european-ais-database .
+  DFS AIS-Portal förbjuder automatiserade verktyg utom AIXM-download
+  enligt https://secais.dfs.de/pilotservice/service/information/disclaimer/disclaimer.jsp .
+- Katalogformat från AIP & Charts > Catalog format. Exempelfilen har
+  platshållare och är INTE avsedd för navigation eller direkt import.
+  Auktoriserat index kräver provider, permission och varje karts ICAO,
+  kategori, titel, effective, validUntil (exklusivt), HTTPS-original-URL.
+  Datum är leverantörens uppgifter och bevisar inte operativ användbarhet.
+- JavaScript-syntax, syntetisk katalogvalidering, datumfilter och HTML-ID
+  har testats. Live-data, faktisk iPad-vy, offlinefunktion och SW-uppdatering
+  behöver testas på marken. Ej validerat för flygoperativ användning.

@@ -71,6 +71,21 @@ function draw(){
  if(typeof drawTextRoute==='function')drawTextRoute();
  $('route-title').textContent=plan.airports.dep?.code||plan.airports.dest?.code?(plan.airports.dep?.code||'—')+'  →  '+(plan.airports.dest?.code||'—'):'Select departure and destination';
 }
+// iPad: preserve selection/caret while normalising aeronautical identifiers.
+function uppercaseInput(input,event){
+ if(event?.isComposing)return;
+ const old=input.value,next=old.toUpperCase();
+ if(old===next)return;
+ const start=input.selectionStart,end=input.selectionEnd;
+ input.value=next;
+ if(start!==null&&end!==null)try{input.setSelectionRange(old.slice(0,start).toUpperCase().length,old.slice(0,end).toUpperCase().length)}catch{}
+}
+function codeInput(input){
+ input.setAttribute('autocapitalize','characters');
+ input.setAttribute('autocorrect','off');
+ input.spellcheck=false;
+ input.setAttribute('autocomplete','off');
+}
 function search(q,rows,limit=8){
  const t=q.trim().toUpperCase();if(!t)return[];
  return rows.filter(p=>p.code.toUpperCase()===t||(p.iata||'').toUpperCase()===t||p.code.toUpperCase().startsWith(t)||(p.iata||'').toUpperCase().startsWith(t)||p.name.toUpperCase().includes(t))
@@ -95,8 +110,8 @@ function field(container,key,title,p,onSelect,onRemove){
   selected.append(charts,btn('×',onRemove));wrap.append(selected);
   const tools=el('div',undefined,'actions');tools.append(btn('Show on map',()=>map.setView([p.lat,p.lon],7)),btn('Rings',()=>openRingDialog(p)),btn(closed(p)?'Remove red cross':'Mark closed',()=>markClosed(p)));wrap.append(tools);
  }else{
-  const input=el('input');input.placeholder='ICAO / IATA / name';input.autocomplete='off';input.id='field-'+key;lab.htmlFor=input.id;
-  const results=el('div',undefined,'results');input.oninput=()=>resultList(results,search(input.value,airports),onSelect);wrap.append(input,results);
+  const input=el('input');input.placeholder='ICAO / IATA / name';codeInput(input);input.id='field-'+key;lab.htmlFor=input.id;
+  const results=el('div',undefined,'results');const update=e=>{if(e?.isComposing)return;uppercaseInput(input,e);resultList(results,search(input.value,airports),onSelect)};input.oninput=update;input.addEventListener('compositionend',update);wrap.append(input,results);
  }
  container.append(wrap)
 }
@@ -134,11 +149,11 @@ function drawLayers(){
 map.on('moveend',drawLayers);
 map.on('click',ev=>{let lat=ev.latlng.lat,lon=((ev.latlng.lng+180)%360+360)%360-180;$('lat').value=lat.toFixed(5);$('lon').value=lon.toFixed(5);centerPoint={id:'mapcenter',code:'MAP',name:'Selected map position',type:'manual',lat,lon,source:'User'};selectedCenter=centerPoint.id;renderLists();$('ring-center').value=centerPoint.id;status('Map position selected. Add a custom waypoint or rings.')});
 $('add-enroute').onclick=()=>{extraEnroute=1;renderFields();$('field-ennew')?.focus()};
-$('navsearch').oninput=()=>resultList($('navresults'),search($('navsearch').value,[...plan.custom,...nav,...(typeof importedFixes!=='undefined'?importedFixes:[])]),p=>{plan.waypoints.push(p);$('navsearch').value='';$('navresults').replaceChildren();change();fitPlan()});
+codeInput($('navsearch'));const updateNav=e=>{if(e?.isComposing)return;uppercaseInput($('navsearch'),e);resultList($('navresults'),search($('navsearch').value,[...plan.custom,...nav,...(typeof importedFixes!=='undefined'?importedFixes:[])]),p=>{plan.waypoints.push(p);$('navsearch').value='';$('navresults').replaceChildren();change();fitPlan()})};$('navsearch').oninput=updateNav;$('navsearch').addEventListener('compositionend',updateNav);
 $('add-point').onclick=()=>{const name=$('point-name').value.trim().toUpperCase(),la=$('lat').value,lo=$('lon').value;const p={id:'u'+Date.now(),code:name,name,type:'Custom waypoint',lat:Number(la),lon:Number(lo),source:'User',country:'—'};if(!name||!la||!lo||!validPoint(p)){status('Enter a name and valid decimal coordinates.');return}plan.custom.push(p);plan.waypoints.push(p);$('point-name').value='';change();fitPlan()};
 $('add-rings').onclick=()=>{const p=allCenters().find(x=>x.id===$('ring-center').value),values=$('ring-radii').value.split(/[;, ]+/).filter(Boolean).map(Number);if(!p||!values.length||values.length>10||values.some(v=>!Number.isFinite(v)||v<=0||v>2000)){status('Select a centre and enter 1–10 radii up to 2000 NM.');return}for(const nm of values){if(!plan.rings.some(r=>r.point.id===p.id&&r.nm===nm&&r.point.lat===p.lat&&r.point.lon===p.lon))plan.rings.push({point:{...p},nm})}change();fitPlan()};
 $('ring-center').onchange=()=>selectedCenter=$('ring-center').value;
-$('flightid').oninput=()=>{plan.flight=$('flightid').value;save()};
+codeInput($('flightid'));const updateIdent=e=>{if(e?.isComposing)return;uppercaseInput($('flightid'),e);plan.flight=$('flightid').value;save()};$('flightid').oninput=updateIdent;$('flightid').addEventListener('compositionend',updateIdent);
 $('fit').onclick=fitPlan;$('full').onclick=()=>{const full=document.body.classList.toggle('full');$('full').textContent=full?'Show plan panel':'Full map';setTimeout(()=>map.invalidateSize(),100)};
 $('layer-airports').onchange=drawLayers;for(const id of ['layer-vor','layer-ndb','layer-dme'])$(id).onchange=drawLayers;
 $('clear').onclick=()=>{if(confirm('Clear current plan? Save a plan file first if needed.')){plan=empty();extraEnroute=0;centerPoint=null;$('flightid').value='';change();fitPlan()}};
