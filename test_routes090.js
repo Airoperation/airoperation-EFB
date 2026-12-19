@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const code=fs.readFileSync('planner/route07.js','utf8');
+const sandbox={L:{layerGroup:()=>({addTo:()=>({})})},map:{},$:()=>({value:''}),plan:{routeText:'',docId:'1'},unique:a=>a};
+vm.createContext(sandbox);vm.runInContext(code.slice(0,code.indexOf('function drawTextRoute')),sandbox);
+const a={code:'AAAA',lat:0,lon:0},b={code:'BBBB',lat:2,lon:2};
+const line=coords=>({properties:{route:'R123'},geometry:{type:'LineString',coordinates:coords}});
+let r=sandbox.airwayPath('R123',a,b,[line([[0,0],[1,1]]),line([[1,1],[2,2]])]);
+assert.equal(JSON.stringify(r),'[[0,0],[1,1],[2,2]]');
+assert.equal(sandbox.airwayPath('R123',a,b,[line([[0,0],[1,1]]),line([[1,1],[2,2]]),line([[0,0],[0,1],[2,2]])]),null);
+assert.equal(sandbox.airwayPath('R123',a,b,[line([[0,0],[1,1]]),line([[1.1,1],[2,2]])]),null);
+console.log('Route graph: unique multi-segment path and ambiguity/gap rejection passed');

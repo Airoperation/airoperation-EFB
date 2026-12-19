@@ -146,6 +146,6 @@
  window.addEventListener('offline',render);
  window.addEventListener('online',()=>{for(const p of targets())ensure(p,true);syncFlight()});
  setInterval(render,15000);
- window.airoWeather={open,syncFlight};
+ window.airoWeather={open,syncFlight,refreshFlight(){syncFlight();for(const p of flight)ensure(p,true);render()}};
  syncFlight();
 })();

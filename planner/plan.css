@@ -53,3 +53,12 @@ body.legal-dismissed main{height:calc(100dvh - 95px)}
 .wx-report h3{margin:0 0 5px;color:#e4c28e;font-size:13px;letter-spacing:1px}
 .weather-dialog .wxcard pre{font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;margin:8px 0 2px;padding:10px;border-radius:5px}
 .weather-dialog .wxwarn{font-size:13px}
+
+.europe-data-panel{border:1px solid #57687a;border-radius:10px;padding:12px;background:#142638;margin:10px 0}
+.europe-data-panel h2{color:#e8d4b0;margin:0 0 8px;font-size:18px}
+.europe-update{width:100%;min-height:44px;background:#d4b37b;color:#17283b;border:1px solid #d4b37b}
+.europe-data-panel progress{width:100%;margin:7px 0;accent-color:#d4b37b}
+.europe-data-info{border-top:1px solid #465d70;padding-top:7px;margin-top:8px}
+.europe-country{font-weight:700;color:#e8d4b0}
+.europe-data-panel a{color:var(--blue)}
+.europe-data-panel details p{overflow-wrap:anywhere}

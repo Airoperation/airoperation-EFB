@@ -12,19 +12,44 @@ function exactFix(code,points){
  return uniq.length===1?uniq[0]:null;
 }
 function airwayPath(name,a,b,features){
- const near=(p,c)=>Math.abs(p.lat-c[1])<.00005&&Math.abs(p.lon-c[0])<.00005;
- const candidates=[];
+ const nearC=(x,y)=>Math.abs(x[0]-y[0])<.00005&&Math.abs(x[1]-y[1])<.00005;
+ const A=[a.lon,a.lat],B=[b.lon,b.lat];if(nearC(A,B))return null;
+ const nodes=[],adj=[];let ambiguous=false;
+ function node(c){
+  const found=[];for(let i=0;i<nodes.length;i++)if(nearC(nodes[i],c))found.push(i);
+  if(found.length>1){ambiguous=true;return found[0]}
+  if(found.length)return found[0];
+  const i=nodes.length;nodes.push(c);adj.push([]);return i;
+ }
+ const start=node(A),end=node(B);let edges=0;
  for(const f of features){
   if(String(f.properties.route||f.properties.identifier||f.properties.name||'').toUpperCase()!==name)continue;
   const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
   for(const coords of lines){
-   const ia=coords.map((c,i)=>near(a,c)?i:-1).filter(i=>i>=0),ib=coords.map((c,i)=>near(b,c)?i:-1).filter(i=>i>=0);
-   if(ia.length!==1||ib.length!==1||ia[0]===ib[0])continue;
-   const path=coords.slice(Math.min(ia[0],ib[0]),Math.max(ia[0],ib[0])+1);if(ia[0]>ib[0])path.reverse();
-   candidates.push(path.map(c=>[c[1],c[0]]));
+   if(!Array.isArray(coords)||coords.length<2)continue;
+   const ia=coords.map((c,i)=>nearC(A,c)?i:-1).filter(i=>i>=0),ib=coords.map((c,i)=>nearC(B,c)?i:-1).filter(i=>i>=0);
+   if(ia.length>1||ib.length>1){ambiguous=true;continue}
+   // Only explicit source segment endpoints or the requested fixes can form graph nodes.
+   const cuts=[...new Set([0,coords.length-1,...ia,...ib])].sort((x,y)=>x-y);
+   for(let j=1;j<cuts.length;j++){
+    const c=coords.slice(cuts[j-1],cuts[j]+1),u=node(c[0]),v=node(c.at(-1));if(u===v){ambiguous=true;continue}
+    if(++edges>5000)return null;
+    adj[u].push({to:v,c});adj[v].push({to:u,c:[...c].reverse()});
+   }
   }
  }
- return candidates.length===1?candidates[0]:null;
+ if(ambiguous||!edges)return null;
+ // Accept only one simple path. Do not select arbitrarily among route branches or duplicates.
+ const seen=new Set([start]),paths=[];let scans=0,aborted=false;
+ function walk(u,path){
+  if(paths.length>1||aborted)return;if(++scans>10000||path.length>500){aborted=true;return}
+  if(u===end){paths.push(path);return}
+  for(const e of adj[u]){if(seen.has(e.to))continue;seen.add(e.to);walk(e.to,[...path,e.c]);seen.delete(e.to);if(paths.length>1||scans>10000)return}
+ }
+ walk(start,[]);
+ if(paths.length!==1||aborted||scans>10000)return null;
+ const result=[];for(const c of paths[0]){for(const p of c){const last=result.at(-1);if(!last||last[0]!==p[0]||last[1]!==p[1])result.push(p)}}
+ return result.length>1?result.map(c=>[c[1],c[0]]):null;
 }
 function resolveTextRoute(text,dep,dest,points,features){
  const tokens=text.toUpperCase().trim().split(/\s+/).filter(Boolean).slice(0,200),legs=[],marks=[],unresolved=[];
@@ -63,8 +88,8 @@ function drawTextRoute(){
  textRouteLayer.clearLayers();
  if(routeDraftPlan!==plan.docId){$('route-text').value=plan.routeText;routeDraftPlan=plan.docId}
  if(!plan.routeText){$('route-tokens').replaceChildren();$('route-result').textContent='Paste an ATS route string. Unresolved segments stay disconnected.';return}
- const known=[...nav,...airports,...plan.custom,...plan.waypoints,...importedFixes];
- const features=imported?.data.features||[];
+ const known=[...nav,...airports,...plan.custom,...plan.waypoints.filter(p=>!String(p.id).startsWith("import-dfs-de-")),...importedFixes];
+ const features=typeof activeImportedDatasets==='function'?activeImportedDatasets().flatMap(d=>d.data.features):imported?.data.features||[];
  const result=resolveTextRoute(plan.routeText,plan.airports.dep,plan.airports.dest,known,features);showRouteTokens(result);
  for(const leg of result.legs){
   L.polyline(leg.coords,{color:'#192638',weight:7,opacity:.8,interactive:false}).addTo(textRouteLayer);

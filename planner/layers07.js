@@ -19,30 +19,55 @@ function validateImport(data){
  })};
 }
 function featureName(f){return f.properties.identifier||f.properties.route||f.properties.name||'Unnamed feature'}
+function activeImportedDatasets(){
+ const europe=window.airoEurope?.activeDataset?.();
+ return [...(imported?[{...imported,key:'manual'}]:[]),...(europe?[europe]:[])];
+}
+let importedMarkers=[];
 function updateLayerCoverage(){
- const r=imported?.data.features.filter(f=>f.geometry.type.includes('LineString')).length||0;
- const a=imported?.data.features.filter(f=>f.geometry.type.includes('Polygon')).length||0;
- $('coverage-status').textContent='Routes: '+(r?r+' imported line features':'not loaded')+' · Airspace: '+(a?a+' imported areas':'not loaded')+' · '+(maritime?'maritime data imported':'maritime borders not loaded')+' · not validated';
- $('import-layer-status').textContent=imported?'File: '+imported.file+' · effective '+imported.date+' · '+r+' route lines / '+a+' areas. Imported, not verified.':'No enroute dataset imported.';
- $('quick-airspace').title=a?'Imported airspace only · not validated':'No airspace dataset loaded. Manual areas only.';
+ const datasets=activeImportedDatasets(),f=datasets.flatMap(x=>x.data.features);
+ const r=f.filter(f=>f.geometry.type.includes('LineString')).length,a=f.filter(f=>f.geometry.type.includes('Polygon')).length;
+ const de=datasets.find(x=>x.key==='dfs-de');
+ $('coverage-status').textContent='Routes: '+(r?r+' line features':'not loaded')+' · Airspace: '+(a?a+' areas':'not loaded')+' · '+(de?'Germany partial · not all airspace shown · ':'')+'not validated';
+ $('import-layer-status').textContent=datasets.length?datasets.map(x=>x.file+' · effective '+x.date).join(' / ')+' · partial, not verified.':'No enroute dataset imported.';
+ $('quick-airspace').title=a?'Partial imported airspace only · NOTAM and active status unknown':'No airspace dataset loaded. Manual areas only.';
  $('quick-borders').title=maritime?'Geographic land and imported maritime borders':'Land borders only. Maritime boundaries not loaded.';
- $('quick-routes').title=r?'Imported routes only · not validated':'No route dataset loaded.';
+ $('quick-routes').title=r?'Imported routes only · availability/direction not validated':'No route dataset loaded.';
+}
+let dfsAttribution=false;
+function drawImportPoints(){
+ importFixLayer.clearLayers();
+ if(!$('layer-fixes').checked||map.getZoom()<6)return;
+ const b=map.getBounds();
+ for(const x of importedMarkers.filter(x=>b.contains([x.p.lat,x.p.lon])).slice(0,600)){
+  const p=x.p,m=labelMarker(p,'#e7bf6b',4,map.getZoom()>=8),box=x.popup();
+  box.append(btn('Add to plan',()=>{plan.waypoints.push(p);change();map.closePopup()}),btn('Range rings',()=>openRingDialog(p)));m.bindPopup(box).addTo(importFixLayer)
+ }
 }
 function drawImported(){
- importRoutes.clearLayers();importAirspace.clearLayers();importFixLayer.clearLayers();importedFixes=[];updateLayerCoverage();
- if(!imported){if(typeof drawTextRoute==='function')drawTextRoute();return;}
- const data=imported.data;
- const popup=f=>{const box=el('div');box.append(el('strong',featureName(f)),el('p','Imported geometry · not operationally verified'),el('p','Source / licence: '+imported.source),el('p','Effective: '+imported.date+' · imported '+imported.saved));for(const [k,v] of Object.entries(f.properties))box.append(el('p',k+': '+v));return box};
- for(const [kind,layer,id] of [['LineString',importRoutes,'layer-airway'],['Polygon',importAirspace,'layer-airspace']]){
-  if(!$(id).checked)continue;
-  L.geoJSON(data,{filter:f=>f.geometry.type.includes(kind),style:f=>({color:kind==='LineString'?'#f0c77b':/restrict|military|prohibit|danger/i.test(f.properties.type||'')?'#ed8181':'#79c3fc',weight:kind==='LineString'?2:1.6,opacity:.9,fillOpacity:kind==='Polygon'?.07:0,dashArray:kind==='Polygon'?'4 3':null}),onEachFeature:(f,l)=>{l.bindTooltip(el('span',featureName(f)),{sticky:true});l.bindPopup(popup(f));l.on('contextmenu',()=>l.openPopup())}}).addTo(layer);
+ importRoutes.clearLayers();importAirspace.clearLayers();importedFixes=[];importedMarkers=[];updateLayerCoverage();
+ const datasets=activeImportedDatasets(),hasDFS=datasets.some(d=>d.key==='dfs-de');
+ if(hasDFS!==dfsAttribution){
+  const credit='DFS Deutsche Flugsicherung GmbH · CC BY 4.0 · modified / partial';
+  if(hasDFS)map.attributionControl.addAttribution(credit);else map.attributionControl.removeAttribution(credit);
+  dfsAttribution=hasDFS;
  }
- for(const [i,f] of data.features.entries())if(f.geometry.type==='Point'){
-  const [lon,lat]=f.geometry.coordinates,p={id:'import-'+i,code:featureName(f),name:featureName(f),type:'Imported waypoint',country:'—',lat,lon,source:imported.source};importedFixes.push(p);
-  if($('layer-fixes').checked){const m=labelMarker(p,'#e7bf6b',4,map.getZoom()>=7),box=popup(f);box.append(btn('Add to plan',()=>{plan.waypoints.push(p);change();map.closePopup()}),btn('Range rings',()=>openRingDialog(p)));m.bindPopup(box).addTo(importFixLayer)}
+ for(const d of datasets){
+  const data=d.data;
+  const popup=f=>{const box=el('div');box.append(el('strong',featureName(f)),el('p',d.partial?'Partial static source · not operationally verified':'Imported geometry · not operationally verified'),el('p','Source / licence: '+d.source),el('p','Effective: '+d.date+(d.until?' → '+d.until+' (exclusive)':'')+' · retrieved '+d.saved));for(const [k,v] of Object.entries(f.properties))box.append(el('p',k+': '+v));return box};
+  for(const [kind,layer,id] of [['LineString',importRoutes,'layer-airway'],['Polygon',importAirspace,'layer-airspace']]){
+   if(!$(id).checked)continue;
+   L.geoJSON(data,{filter:f=>f.geometry.type.includes(kind),style:f=>({color:kind==='LineString'?'#f0c77b':/^(?:R|P|D|TRA|TSA)$|restrict|military|prohibit|danger/i.test(f.properties.type||'')?'#ed8181':'#79c3fc',weight:kind==='LineString'?1.5:1.4,opacity:.85,fillOpacity:kind==='Polygon'?.035:0,dashArray:kind==='Polygon'?'4 3':null}),onEachFeature:(f,l)=>{l.bindTooltip(el('span',featureName(f)),{sticky:true});l.bindPopup(popup(f));l.on('contextmenu',()=>l.openPopup())}}).addTo(layer);
+  }
+  for(const [i,f] of data.features.entries())if(f.geometry.type==='Point'){
+   const [lon,lat]=f.geometry.coordinates,p={id:'import-'+d.key+'-'+i,code:featureName(f),name:f.properties.name||featureName(f),type:d.partial?'DFS static reference point':'Imported waypoint',country:d.partial?'DE':'—',lat,lon,source:d.source};
+   importedFixes.push(p);importedMarkers.push({p,popup:()=>popup(f)});
+  }
  }
+ drawImportPoints();
  if(typeof drawTextRoute==='function')drawTextRoute();
 }
+map.on('moveend',drawImportPoints);
 function drawMaritime(){
  maritimeLayer.clearLayers();updateLayerCoverage();
  if(!maritime||!$('layer-borders').checked)return;
