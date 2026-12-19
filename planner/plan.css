@@ -84,3 +84,11 @@ body[data-map-theme=night] .airway-label-stack{color:#ddc39a}
 .europe-country-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px;padding:8px 0;border-bottom:1px solid #34495c;font-size:13px;overflow-wrap:anywhere;align-items:start}
 .europe-country-row a{grid-column:1/-1;font-size:12px}
 .europe-connected{color:#9edbbb;font-size:12px}
+.europe-local{margin-top:12px;border-top:1px solid #465d70;padding-top:10px}
+.europe-local summary{cursor:pointer;color:#e8d4b0;font-weight:700}
+.europe-local-form{margin:8px 0;padding:10px;border:1px solid #465d70;border-radius:8px}
+.europe-local-form label:not(.setting-toggle){display:block;margin:7px 0}
+.europe-local-form input:not([type=checkbox]),.europe-local-form select{width:100%;margin-top:4px;box-sizing:border-box}
+.europe-local-preview{margin:8px 0}
+.europe-local-save,.europe-local-review{width:100%}
+.europe-local-packages p{overflow-wrap:anywhere}

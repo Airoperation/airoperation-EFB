@@ -12,7 +12,15 @@
  ];
  const countries=Object.freeze(groups.flatMap(([region,rows])=>rows.split('|').map(s=>Object.freeze({code:s.slice(0,2),name:s.slice(3),region}))));
  const links=Object.freeze({
+  NO:{url:"https://partner.avinor.no/en/ais/",title:"Avinor AIS portal",status:'AIS portal · automatic feed not connected'},
+  GB:{url:"https://nats-uk.ead-it.com/cms-nats/opencms/en/Publications/AIP/",title:"NATS AIS portal",status:'AIS portal · automatic feed not connected'},
+  FI:{url:"https://www.ais.fi/",title:"Fintraffic AIS portal",status:'AIS portal · automatic feed not connected'},
+  NL:{url:"https://www.lvnl.nl/diensten/aip",title:"LVNL AIS portal",status:'AIS portal · automatic feed not connected'},
+  CH:{url:"https://skybriefing-zrh.skyguide.ch/",title:"Skyguide AIS portal",status:'AIS portal · automatic feed not connected'},
+  SE:{url:"https://aro.lfv.se/content/eaip/default_offline.html",title:"LFV AIS portal",status:'AIS portal · automatic feed not connected'},
+  DK:{url:"https://aim.naviair.dk/en/",title:"Naviair AIM portal",status:'AIS portal · automatic feed not connected'},
   DE:{url:'https://aip.dfs.de/datasets/',title:'DFS digital datasets',status:'Connected · partial'},
+  FR:{url:'https://www.sia.aviation-civile.gouv.fr/produits-numeriques-en-libre-disposition/les-bases-de-donnees-sia.html',title:'SIA free AIXM data',status:'Open licence · local import; automatic feed not connected'},
   ES:{url:'https://aip.enaire.es/AIP/DatosDigitales-en.html',title:'ENAIRE digital datasets',status:'Source located · reuse rights not verified'}
  });
  const API='https://airoperation-efb-api.wispy-bar-1a62.workers.dev',KINDS=Object.freeze(['waypoints','navaids','routes','airspace']),DETAIL_FORMAT=2;
