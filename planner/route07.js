@@ -88,7 +88,7 @@ function drawTextRoute(){
  textRouteLayer.clearLayers();
  if(routeDraftPlan!==plan.docId){$('route-text').value=plan.routeText;routeDraftPlan=plan.docId}
  if(!plan.routeText){$('route-tokens').replaceChildren();$('route-result').textContent='Paste an ATS route string. Unresolved segments stay disconnected.';return}
- const known=[...nav,...airports,...plan.custom,...plan.waypoints.filter(p=>!String(p.id).startsWith("import-dfs-de-")),...importedFixes];
+ const known=[...nav,...airports,...plan.custom,...plan.waypoints.filter(p=>(!String(p.id).startsWith("import-")||String(p.id).startsWith("import-manual-"))),...importedFixes];
  const features=typeof activeImportedDatasets==='function'?activeImportedDatasets().flatMap(d=>d.data.features):imported?.data.features||[];
  const result=resolveTextRoute(plan.routeText,plan.airports.dep,plan.airports.dest,known,features);showRouteTokens(result);
  for(const leg of result.legs){

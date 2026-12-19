@@ -74,3 +74,13 @@ body[data-map-theme=night] .airway-designator{background:#17242d;color:#ddc39a;b
 body[data-map-theme=day] .airway-label-stack{color:#23455f;text-shadow:none}
 body[data-map-theme=day] .airway-distance,body[data-map-theme=day] .airway-limits{background:#edf1eeee}
 body[data-map-theme=night] .airway-label-stack{color:#ddc39a}
+/* European coverage directory stays collapsed until requested on iPad. */
+.europe-source-card{border:1px solid #465d70;border-radius:8px;margin:9px 0;padding:9px 10px}
+.europe-source-card p{margin:6px 0}
+.europe-coverage{margin:12px 0;border-top:1px solid #465d70;padding-top:10px}
+.europe-coverage summary{cursor:pointer;color:#e8d4b0;font-weight:700}
+.europe-coverage-list{max-height:42vh;overflow:auto;overscroll-behavior:contain}
+.europe-region h3{margin:10px 0 4px;color:#e8d4b0;font-size:13px}
+.europe-country-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px;padding:8px 0;border-bottom:1px solid #34495c;font-size:13px;overflow-wrap:anywhere;align-items:start}
+.europe-country-row a{grid-column:1/-1;font-size:12px}
+.europe-connected{color:#9edbbb;font-size:12px}

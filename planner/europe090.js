@@ -1,58 +1,87 @@
 'use strict';
-// Europe data manager. DFS DE is the only connected static provider in this beta.
-// The stored package is an atomic, bounded, checksummed and explicitly incomplete static view.
+// Common multi-provider data manager. Each approved adapter defines its own
+// source URL, licence, catalogue validation, checksums and parser. No placeholders
+// or unsigned fallback feeds are downloaded. The DFS adapter is the only live one.
 (function(){
- const API='https://airoperation-efb-api.wispy-bar-1a62.workers.dev';
- const KINDS=['waypoints','navaids','routes','airspace'],KEY='europe-DE-v1',DETAIL_FORMAT=2;
- const MAX=40*1024*1024;
- const TODAY=()=>new Date().toISOString().slice(0,10);
- let current=null,busy=false,checking=false,lastCheck=0,notice='No European source package installed.',initialized=false;
+ const {providers,countries,links,dateWindow}=window.airoProviders;
+ const MAX=40*1024*1024,TODAY=()=>new Date().toISOString().slice(0,10);
+ const states=new Map(providers.map(p=>[p.code,{provider:p,current:null,status:'Not yet downloaded'}]));
+ let busy=false,checking=false,lastCheck=0,notice='Reading local navigation database…',initialized=false;
  const panel=el('section',undefined,'europe-data-panel');
- const heading=el('h2','Navigation database');
+ const heading=el('h2','Navigation database · Europe');
  const update=btn('Download / update flight data',()=>refresh(),'europe-update');
- const progress=el('progress');progress.hidden=true;progress.max=4;progress.value=0;
+ const progress=el('progress');progress.hidden=true;progress.max=1;progress.value=0;
  const summary=el('p',undefined,'small');summary.setAttribute('role','status');
  const info=el('div',undefined,'europe-data-info');
  const details=el('details');details.append(el('summary','Data coverage and omissions'));
  const list=el('div');details.append(list);
+ const coverage=el('details',undefined,'europe-coverage'),coverageTitle=el('summary','European country coverage');coverage.append(coverageTitle);
+ const coverageIntro=el('p','Only connected sources are updated. The country list describes planned coverage, not available or validated navigation data.','small');
+ const coverageList=el('div',undefined,'europe-coverage-list');
  const legal=el('p','Partial static development data; no route availability, active airspace or NOTAM assessment. Original AIP/PIB remain necessary. Points previously saved to a flight plan are snapshots, not automatically refreshed.','small');
- const credits=el('p',undefined,'small');const credit=el('a','DFS Deutsche Flugsicherung GmbH · CC BY 4.0');credit.href='https://aip.dfs.de/datasets/';credit.target='_blank';credit.rel='noopener noreferrer';
- const license=el('a','Licence');license.href='https://creativecommons.org/licenses/by/4.0/';license.target='_blank';license.rel='noopener noreferrer';credits.append(credit,document.createTextNode(' · '),license,document.createTextNode(' · geometry converted to GeoJSON; incomplete subset.'));
- const remove=btn('Remove downloaded German data',()=>removePackage(),'quiet');
- panel.append(heading,update,progress,summary,info,details,legal,credits,remove);
+ const link=(title,url)=>{const a=el('a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
+ const ead=el('p',undefined,'small');ead.append(document.createTextNode('European source integration: '),link('EUROCONTROL MyEAD','https://www.ead.eurocontrol.int/cms-eadbasic/opencms/en/ead-solutions/my-ead/'),document.createTextNode(' · agreement/access required. AIP and NOTAM are not automatically connected.'));
+ coverage.append(coverageIntro,coverageList,ead);
+ panel.append(heading,update,progress,summary,info,details,coverage,legal);
  const offline=$('offline-dialog'),anchor=$('offline-detail');offline.insertBefore(panel,anchor);
- const stage=(t)=>{notice=t;render()};
- function validWindow(c){return c&&window.airoAixm.day(c.effective)&&window.airoAixm.day(c.nextEffective)&&c.effective<=TODAY()&&TODAY()<c.nextEffective}
- function validCatalogue(c){
-  if(c?.country!=='DE'||c.source!=='DFS Deutsche Flugsicherung GmbH'||c.licence!=='CC BY 4.0'||!validWindow(c)||!c.datasets||Object.keys(c.datasets).length!==KINDS.length)throw Error('Invalid or out-of-date DFS source catalogue');
-  if(typeof c.retrieved!=='string'||!Number.isFinite(Date.parse(c.retrieved)))throw Error('DFS catalogue retrieval date missing');
-  for(const kind of KINDS){const r=c.datasets[kind];if(r?.kind!==kind||r.licence!=='CC BY 4.0'||typeof r.filename!=='string'||!/^ED_[A-Za-z0-9_-]+\.xml$/.test(r.filename)||typeof r.sha512!=='string'||!/^[a-f0-9]{128}$/.test(r.sha512))throw Error('Invalid DFS dataset entry: '+kind)}
-  return c;
+ const stage=t=>{notice=t;render()};
+ function validWindow(c){return dateWindow(c,TODAY())}
+ function sameRelease(p,a,b){return !!a&&!!b&&a.effective===b.effective&&a.nextEffective===b.nextEffective&&p.kinds.every(k=>a.datasets?.[k]?.sha512===b.datasets?.[k]?.sha512)}
+ function active(s){
+  const p=s.provider,c=s.current;if(!c||c.superseded||!validWindow(c.catalog))return null;
+  return {data:c.data,source:p.source,shortSource:p.shortSource,credit:p.credit,country:p.code,countryName:p.name,date:c.catalog.effective,until:c.catalog.nextEffective,saved:c.saved,file:p.file,key:p.key,partial:true,detailFormat:c.detailFormat===p.detailFormat};
  }
- function sameRelease(a,b){return !!a&&!!b&&a.effective===b.effective&&a.nextEffective===b.nextEffective&&KINDS.every(k=>a.datasets?.[k]?.sha512===b.datasets?.[k]?.sha512)}
- function activeDataset(){
-  if(!current||current.superseded||!validWindow(current.catalog))return null;
-  return {data:current.data,source:'DFS Deutsche Flugsicherung GmbH · CC BY 4.0 · transformed, partial static data',date:current.catalog.effective,until:current.catalog.nextEffective,saved:current.saved,file:'Germany · DFS NOW',key:'dfs-de',partial:true,detailFormat:current.detailFormat===DETAIL_FORMAT};
+ function activeDatasets(){return [...states.values()].map(active).filter(Boolean)}
+ function activeDataset(){return active(states.get('DE'))} // Compatibility with beta.4.
+ function countryStatus(country){
+  const s=states.get(country.code);
+  if(!s)return links[country.code]?.status||'Not connected';
+  if(active(s))return 'Connected · partial data loaded';
+  if(s.current?.superseded)return 'Connected · newer release required';
+  if(s.current)return 'Connected · publication expired';
+  return 'Connected · not downloaded';
  }
  function render(){
   summary.textContent=notice;
   update.disabled=busy||checking||!initialized||navigator.onLine===false;
-  remove.disabled=busy||checking||!initialized||!current;
   info.replaceChildren();list.replaceChildren();
-  const active=activeDataset(),display=current?.report?.displayed||{},input=current?.report?.input||{};
-  info.append(el('p',active?'Germany · static subset loaded':'Germany · '+(current?.superseded?'new release detected — old data hidden':current?'publication date window ended — old data hidden':'not yet downloaded'),'europe-country'));
-  if(current){
-   info.append(el('p',current.detailFormat===DETAIL_FORMAT?'Segment metadata installed · published lengths, route level, limits and direction records. Not operationally verified.':'Previous data format: press Download / update flight data once to install segment details. Existing names and geometry remain available.','small'));
-   info.append(el('p','Publication window '+current.catalog.effective+' → '+current.catalog.nextEffective+' (exclusive) · UTC · last checked '+String(current.checked||current.saved).slice(0,16).replace('T',' ')+'Z','small'));
-   info.append(el('p',(display.points||0)+' reference points / '+((input.DesignatedPoint||0)+(input.Navaid||0))+' source records · '+(display.routeSegments||0)+' / '+(input.RouteSegment||0)+' route segments · '+(display.airspaces||0)+' / '+(input.Airspace||0)+' airspace records','small'));
-   for(const [k,v] of Object.entries(current.report?.rejected||{}))list.append(el('p',v+' · '+k,'small'));
+  const installed=activeDatasets().length;
+  info.append(el('p',providers.length+' / '+countries.length+' planned countries connected · '+installed+' local '+(installed===1?'package':'packages')+' loaded','europe-country'));
+  for(const s of states.values()){
+   const p=s.provider,c=s.current,a=active(s),display=c?.report?.displayed||{},input=c?.report?.input||{},block=el('section',undefined,'europe-source-card');
+   block.append(el('p',p.name+' · '+(a?'static subset loaded':c?.superseded?'new release detected — old data hidden':c?'publication date window ended — old data hidden':'not yet downloaded'),'europe-country'),el('p',s.status,'small'));
+   if(c){
+    block.append(el('p',c.detailFormat===p.detailFormat?'Segment metadata installed · published lengths, route level, limits and direction records. Not operationally verified.':'Previous data format: press Download / update flight data once to install segment details. Existing names and geometry remain available.','small'));
+    block.append(el('p','Publication window '+c.catalog.effective+' → '+c.catalog.nextEffective+' (exclusive) · UTC · last checked '+String(c.checked||c.saved).slice(0,16).replace('T',' ')+'Z','small'));
+    block.append(el('p',(display.points||0)+' reference points / '+((input.DesignatedPoint||0)+(input.Navaid||0))+' source records · '+(display.routeSegments||0)+' / '+(input.RouteSegment||0)+' route segments · '+(display.airspaces||0)+' / '+(input.Airspace||0)+' airspace records','small'));
+    list.append(el('strong',p.name));
+    for(const [k,v] of Object.entries(c.report?.rejected||{}))list.append(el('p',v+' · '+k,'small'));
+   }else list.append(el('p',p.name+' · no dataset downloaded.','small'));
+   const credits=el('p',undefined,'small');credits.append(link(p.source,p.sourceURL),document.createTextNode(' · '),link('Licence',p.licenceURL));block.append(credits);
+   const remove=btn('Remove downloaded '+p.name+' data',()=>removePackage(s),'quiet');remove.disabled=busy||checking||!initialized||!c;block.append(remove);info.append(block);
   }
-  info.append(el('p','All other European states: no automatic static-data feed connected. AIP and NOTAM: no automatic feed connected.','wxwarn'));
+  info.append(el('p','All other planned countries: automatic static-data feed not connected. AIP / NOTAM not connected.','wxwarn'));
   if(navigator.onLine===false)info.append(el('p','Offline — any displayed static records are from the last local package; changes since the last check are unknown.','wxwarn'));
-  if(!current)list.append(el('p','No dataset downloaded.','small'));
+  coverageTitle.textContent='European country coverage ('+providers.length+'/'+countries.length+' connected)';
+  // Render the directory only while expanded, and preserve the disclosure state.
+  if(coverage.open)renderCoverage();
  }
- let lastDrawData=null;
- function repaint(){render();const data=activeDataset()?.data||null;if(lastDrawData!==data){lastDrawData=data;if(typeof drawImported==='function')drawImported()}}
+ function renderCoverage(){
+  coverageList.replaceChildren();
+  for(const region of new Set(countries.map(c=>c.region))){
+   const group=el('div',undefined,'europe-region');group.append(el('h3',region));
+   for(const country of countries.filter(c=>c.region===region)){
+    const row=el('div',undefined,'europe-country-row'),label=el('span',country.code+' · '+country.name),status=el('span',countryStatus(country),states.has(country.code)?'europe-connected':'small');
+    row.append(label,status);
+    if(links[country.code])row.append(link(links[country.code].title,links[country.code].url));
+    group.append(row);
+   }
+   coverageList.append(group);
+  }
+ }
+ coverage.addEventListener('toggle',()=>{if(coverage.open)renderCoverage()});
+ let lastDrawData=[];
+ function repaint(){render();const data=activeDatasets().map(d=>d.data);if(data.length!==lastDrawData.length||data.some((d,i)=>d!==lastDrawData[i])){lastDrawData=data;if(typeof drawImported==='function')drawImported()}}
  async function bounded(url,limit,ms){
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
   try{
@@ -66,74 +95,97 @@
    const result=new Uint8Array(total);let off=0;for(const x of chunks){result.set(x,off);off+=x.byteLength}return result;
   }finally{clearTimeout(timer)}
  }
- async function catalogue(){return validCatalogue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bounded(API+'/aerodata/catalog?country=DE',1024*1024,18000))))}
- async function markSuperseded(cat){
-  if(current&&(!sameRelease(current.catalog,cat))&&!current.superseded){
-   // Hide a known superseded package immediately, even if persistence fails.
-   current={...current,superseded:true};repaint();try{await geoStore('readwrite',s=>s.put(current,KEY))}catch{notice='New release found; old data hidden in this session. Local storage update failed.';render()}
+ async function catalogue(p){return p.validateCatalog(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bounded(p.catalogURL,1024*1024,18000))),TODAY())}
+ async function markSuperseded(s,cat){
+  if(s.current&&!sameRelease(s.provider,s.current.catalog,cat)&&!s.current.superseded){
+   // Hide superseded data before persistence; no mixed AIRAC release.
+   s.current={...s.current,superseded:true};repaint();
+   try{await geoStore('readwrite',store=>store.put(s.current,s.provider.storageKey))}
+   catch{throw Error('New release detected and previous data hidden in this session; local storage update failed')}
   }
+ }
+ async function confirmUnchanged(s,cat){
+  const next={...s.current,checked:cat.retrieved};await geoStore('readwrite',store=>store.put(next,s.provider.storageKey));s.current=next;
  }
  async function checkOnly(force=false){
   if(!initialized||busy||checking||navigator.onLine===false||(!force&&Date.now()-lastCheck<30*60*1000))return;
-  checking=true;lastCheck=Date.now();render();
+  checking=true;lastCheck=Date.now();render();let failed=0;
   try{
-   const cat=await catalogue();await markSuperseded(cat);
-   if(current&&!current.superseded&&sameRelease(current.catalog,cat)){
-    const next={...current,checked:cat.retrieved};await geoStore('readwrite',s=>s.put(next,KEY));current=next;stage(current.detailFormat===DETAIL_FORMAT?'German source release unchanged; static subset only.':'Same DFS release · update once to add segment metadata.');
-   }else stage('German source catalog available · '+cat.effective+' → '+cat.nextEffective+' · press Download / update flight data.');
-  }catch(e){stage('Source check failed: '+e.message+'. Any locally loaded package is not confirmed current.')}
-  finally{checking=false;repaint()}
+   for(const s of states.values()){
+    const p=s.provider;
+    try{
+     const cat=await catalogue(p);await markSuperseded(s,cat);
+     if(s.current&&!s.current.superseded&&sameRelease(p,s.current.catalog,cat)){
+      await confirmUnchanged(s,cat);s.status=s.current.detailFormat===p.detailFormat?'Source release unchanged · static subset only.':'Same source release · update once to add segment metadata.';
+     }else s.status='Source catalog available · '+cat.effective+' → '+cat.nextEffective+' · press Download / update flight data.';
+    }catch(e){failed++;s.status='Source check failed: '+e.message+'. Any locally loaded package is not confirmed current.'}
+   }
+   stage(failed?failed+' source check(s) failed. See country status.':'Connected source catalogue'+(providers.length!==1?'s':'')+' checked. Select Download / update flight data to install available updates.');
+  }finally{checking=false;repaint()}
+ }
+ async function refreshProvider(s){
+  const p=s.provider;let cat=await catalogue(p);await markSuperseded(s,cat);
+  if(s.current&&!s.current.superseded&&s.current.detailFormat===p.detailFormat&&sameRelease(p,s.current.catalog,cat)){
+   await confirmUnchanged(s,cat);progress.value+=p.kinds.length;s.status='Static package already matches current source catalogue.';return;
+  }
+  const parser=p.makeParser(cat,TODAY());
+  for(const [i,kind] of p.kinds.entries()){
+   stage(p.name+' · downloading '+kind+' ('+(i+1)+'/'+p.kinds.length+')…');
+   const rec=cat.datasets[kind],raw=await bounded(p.fileURL(kind,rec),MAX,75000);
+   if(!crypto?.subtle)throw Error('Secure browser checksum unavailable');
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-512',raw)),v=>v.toString(16).padStart(2,'0')).join('');
+   if(hash!==rec.sha512)throw Error('SHA-512 checksum mismatch: '+kind);
+   stage(p.name+' · reading '+kind+' ('+(i+1)+'/'+p.kinds.length+')…');
+   await new Promise(resolve=>setTimeout(resolve,30));
+   parser.read(kind,new TextDecoder('utf-8',{fatal:true}).decode(raw));progress.value++;
+  }
+  const converted=parser.finish(),data=validateImport(converted.data);
+  const confirmed=await catalogue(p);if(!sameRelease(p,cat,confirmed))throw Error('Source release changed during download. Try downloading again.');
+  cat=confirmed;const next={data,report:converted.report,catalog:cat,saved:new Date().toISOString(),checked:cat.retrieved,superseded:false,detailFormat:p.detailFormat};
+  await geoStore('readwrite',store=>store.put(next,p.storageKey));s.current=next;
+  s.status='Static subset downloaded and stored on this device. '+(p.kinds.length===4?'Four':p.kinds.length)+' SHA-512 checks matched.';
  }
  async function refresh(){
   if(busy||checking||!initialized||navigator.onLine===false)return;
-  busy=true;progress.hidden=false;progress.value=0;render();
+  busy=true;progress.hidden=false;progress.max=providers.reduce((n,p)=>n+p.kinds.length,0);progress.value=0;render();
+  let success=0,failed=0;
   try{
-   window.airoWeather?.refreshFlight?.(); // Independent weather request; no success assumed.
-   stage('Checking DFS publication and checksums…');
-   let cat=await catalogue();await markSuperseded(cat);
-   if(current&&!current.superseded&&current.detailFormat===DETAIL_FORMAT&&sameRelease(current.catalog,cat)){
-    const next={...current,checked:cat.retrieved};await geoStore('readwrite',s=>s.put(next,KEY));current=next;stage('Static German package already matches current source catalogue. Weather refresh requested.');return;
+   try{window.airoWeather?.refreshFlight?.()}catch{/* Independent weather request; no success assumed. */}
+   for(const s of states.values()){
+    stage('Checking '+s.provider.name+' publication and checksums…');
+    try{await refreshProvider(s);success++}
+    catch(e){failed++;s.status='Update failed: '+e.message+'. No incomplete download was installed.'}
+    repaint();
    }
-   const parser=window.airoAixm.makeParser(cat,TODAY());
-   for(const [i,kind] of KINDS.entries()){
-    stage('Germany · downloading '+kind+' ('+(i+1)+'/4)…');
-    const rec=cat.datasets[kind],raw=await bounded(API+'/aerodata/file?country=DE&kind='+kind+'&sha512='+rec.sha512,MAX,75000);
-    if(!crypto?.subtle)throw Error('Secure browser checksum unavailable');
-    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-512',raw)),v=>v.toString(16).padStart(2,'0')).join('');
-    if(hash!==rec.sha512)throw Error('SHA-512 checksum mismatch: '+kind);
-    stage('Germany · reading '+kind+' ('+(i+1)+'/4)…');
-    // Yield to the iPad UI before the bounded native XML parse.
-    await new Promise(resolve=>setTimeout(resolve,30));
-    parser.read(kind,new TextDecoder('utf-8',{fatal:true}).decode(raw));progress.value=i+1;
-   }
-   const converted=parser.finish(),data=validateImport(converted.data);
-   // No update may mix two AIRAC publications. Re-read catalogue before saving.
-   const confirmed=await catalogue();if(!sameRelease(cat,confirmed))throw Error('Source release changed during download. Try downloading again.');
-   cat=confirmed;const next={data,report:converted.report,catalog:cat,saved:new Date().toISOString(),checked:cat.retrieved,superseded:false,detailFormat:DETAIL_FORMAT};
-   await geoStore('readwrite',s=>s.put(next,KEY));current=next;lastCheck=Date.now();
-   stage('German static subset downloaded and stored on this device. Four SHA-512 checks matched. Weather refresh requested. AIP / NOTAM not connected.');
-  }catch(e){stage('Update failed: '+e.message+'. No incomplete download was installed.')}
-  finally{busy=false;progress.hidden=true;repaint()}
+   lastCheck=Date.now();
+   stage(success+' / '+providers.length+' connected country updates completed'+(failed?' · '+failed+' failed':'')+'. Weather refresh requested. AIP / NOTAM not connected.');
+  }finally{busy=false;progress.hidden=true;repaint()}
  }
- async function removePackage(){
-  if(!current||busy||checking||!confirm('Remove locally downloaded German static data? Existing manual imports and charts are kept.'))return;
-  try{await geoStore('readwrite',s=>s.delete(KEY));current=null;stage('German package removed.');repaint()}catch(e){stage('Remove failed: '+e.message)}
+ async function removePackage(s){
+  if(!s.current||busy||checking||!confirm('Remove locally downloaded '+s.provider.name+' static data? Existing manual imports and charts are kept.'))return;
+  busy=true;render();
+  try{await geoStore('readwrite',store=>store.delete(s.provider.storageKey));s.current=null;s.status='Not yet downloaded';stage(s.provider.name+' package removed.')}
+  catch(e){stage('Remove failed: '+e.message)}
+  finally{busy=false;repaint()}
  }
  async function init(){
-  try{
-   const x=await geoStore('readonly',s=>s.get(KEY));
-   if(x){
-    if(x.catalog?.country!=='DE'||x.catalog.licence!=='CC BY 4.0'||!window.airoAixm.day(x.catalog.effective)||!window.airoAixm.day(x.catalog.nextEffective)||!x.report?.displayed)throw Error('Stored package metadata invalid');
-    x.data=validateImport(x.data);current=x;stage(activeDataset()?'Local static German package loaded; checking source if online.':'Previous German package date window ended or superseded; not displayed.');
-   }
-  }catch(e){stage('Local data unavailable: '+e.message)}
-  finally{initialized=true;repaint();checkOnly(true)}
+  for(const s of states.values()){
+   const p=s.provider;
+   try{
+    const x=await geoStore('readonly',store=>store.get(p.storageKey));
+    if(x){
+     p.validateCatalog(x.catalog,TODAY(),true);if(!x.report?.displayed)throw Error('Stored package report invalid');
+     x.data=validateImport(x.data);s.current=x;
+     s.status=active(s)?'Local static package loaded; checking source if online.':'Previous package date window ended or superseded; not displayed.';
+    }
+   }catch(e){s.status='Local data unavailable: '+e.message}
+  }
+  initialized=true;notice='Local database checked.';repaint();checkOnly(true);
  }
- window.airoEurope={activeDataset,checkOnly};
+ window.airoEurope={activeDataset,activeDatasets,checkOnly};
  window.addEventListener('online',()=>{render();checkOnly(true)});
  window.addEventListener('offline',()=>{stage('Offline; source check unavailable.');repaint()});
- // A closed/expired publication must not remain in the map when it crosses midnight.
- let lastActive=false;setInterval(()=>{const active=!!activeDataset();if(active!==lastActive){lastActive=active;repaint()}if(!document.hidden)checkOnly()},60000);
+ setInterval(()=>{repaint();if(!document.hidden)checkOnly()},60000);
  window.addEventListener('focus',()=>{repaint();checkOnly()});
  render();init();
 })();

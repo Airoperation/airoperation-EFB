@@ -24,7 +24,7 @@ extra.innerHTML=`
 </dialog>
 <dialog id="offline-dialog" class="ring-dialog wide-dialog"><div class="panel-head"><h2>Data / Offline</h2><button id="offline-close" class="quiet">Close</button></div>
 <p id="offline-detail" role="status"></p><button id="offline-save">Prepare offline app + map database</button>
-<p class="small">Bundled map, airports, runways and navaids are reference data, not AIRAC-verified. Downloaded German static navigation data, imported GeoJSON and original PDFs use local device storage. Online topographic tiles and AIS portals are not cached. Live METAR/TAF require an internet connection and are not saved offline. NOTAM is not connected. Browser storage can be cleared or evicted.</p>
+<p class="small">Bundled map, airports, runways and navaids are reference data, not AIRAC-verified. Downloaded European source packages (where connected), imported GeoJSON and original PDFs use local device storage. Online topographic tiles and AIS portals are not cached. Live METAR/TAF require an internet connection and are not saved offline. NOTAM is not connected. Browser storage can be cleared or evicted.</p>
 <button id="offline-import" class="quiet">Import enroute / airspace data</button> <button id="offline-charts" class="quiet">Manage local PDFs</button>
 <h2>Display</h2><button id="legal-show" class="quiet">Show full legal notice</button><label>Visual brightness <input type="range" min="35" max="100" step="5" id="display-bright"></label><label class="setting-toggle"><input type="checkbox" id="display-invert"> Invert display</label><p class="small">Changes visual filters only.</p>
 </dialog>
@@ -103,7 +103,7 @@ let terrain=false;const terrainNotice=el('div','','terrain-notice');terrainNotic
 function terrainMessage(t){terrainNotice.textContent=t;terrainNotice.hidden=!terrain}
 $('terrain-toggle').onclick=()=>{terrain=!terrain;$('terrain-toggle').setAttribute('aria-pressed',String(terrain));if(terrain){topo.addTo(map);terrainMessage('Online topographic reference · NOT terrain clearance')}else{map.removeLayer(topo);terrainNotice.hidden=true}};
 topo.on('tileerror',()=>{if(terrain)terrainMessage('Some terrain tiles unavailable · reference map underneath')});
-const offlineFiles='airoperation-09-0-beta4-20261219';
+const offlineFiles='airoperation-09-0-beta5-20261219';
 async function offlineStatus(){let ok=false;try{ok='caches'in window&&await caches.has(offlineFiles)&&!!(await (await caches.open(offlineFiles)).match(new URL('./planner/world.json',location.href)))}catch{}const msg=ok?'Offline app and bundled map files cached on this device.':('Offline cache not confirmed. Open Data / Offline to prepare it.');$('offline-state').textContent=ok?'· Local map cache ready':'· Offline not confirmed';$('offline-detail').textContent=msg}
 $('settings-open').onclick=()=>{$('offline-dialog').showModal();offlineStatus();const s=window.airoDisplay.read();$('display-bright').value=s.brightness||100;$('display-invert').checked=!!s.invert};
 $('offline-close').onclick=()=>$('offline-dialog').close();$('offline-charts').onclick=()=>{$('offline-dialog').close();window.openAipLibrary()};$('offline-import').onclick=()=>{$('offline-dialog').close();$('open-layer-import').click()};
