@@ -62,3 +62,9 @@ body.legal-dismissed main{height:calc(100dvh - 95px)}
 .europe-country{font-weight:700;color:#e8d4b0}
 .europe-data-panel a{color:var(--blue)}
 .europe-data-panel details p{overflow-wrap:anywhere}
+
+/* Original Airoperation airway designators: scale-aware and independent of flight plan. */
+.airway-label-icon{background:transparent!important;border:0!important;pointer-events:none!important;display:grid;place-items:center}
+.airway-designator{display:block;white-space:nowrap;line-height:17px;font:700 11px/17px system-ui,sans-serif;letter-spacing:.25px;text-align:center;padding:0 6px;border:1px solid #e1bd7b;border-radius:4px;background:#1a3043;color:#f6dfa9;box-shadow:0 1px 2px #0e192566;transform-origin:center;pointer-events:none}
+body[data-map-theme=day] .airway-designator{background:#edf1ee;color:#23455f;border-color:#34566e;box-shadow:0 1px 2px #32485833}
+body[data-map-theme=night] .airway-designator{background:#17242d;color:#ddc39a;border-color:#927b56}

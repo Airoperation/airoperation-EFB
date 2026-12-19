@@ -34,7 +34,7 @@ function navSymbol(p,group,z){
  marker.bindTooltip(label,{permanent:z>=7||$('show-frequencies').checked||$('show-coordinates').checked,direction:'top',offset:[0,-6],className:'nav-label'});
  marker.on('contextmenu',()=>openRingDialog(p));return marker
 }
-function airportSymbol(p,z){const marker=labelMarker(p,document.body.dataset.mapTheme==='day'?'#345e76':'#b6d6df',p.type==='large_airport'?5:3,z>=6);return marker}
+function airportSymbol(p,z){const permanent=z>=6&&p.type==='large_airport'||z>=8&&p.type==='medium_airport'||z>=10;const marker=labelMarker(p,document.body.dataset.mapTheme==='day'?'#345e76':'#b6d6df',p.type==='large_airport'?5:3,permanent);return marker}
 for(const id of ['show-frequencies','show-coordinates'])$(id).onchange=drawLayers;
 function toggleLayers(show){$('map-layer-panel').hidden=!show;$('layer-toggle').setAttribute('aria-expanded',String(show));$('layer-toggle').classList.toggle('selected',show)}
 $('layer-toggle').onclick=()=>toggleLayers($('map-layer-panel').hidden);$('layer-close').onclick=()=>toggleLayers(false);
