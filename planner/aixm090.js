@@ -72,6 +72,20 @@ function ring(node,crs){
  requireThat(out.length>=4&&equal(out[0],out.at(-1))&&new Set(out.slice(0,-1).map(p=>p.join(','))).size>=3,'polygon not explicitly closed');return out;
 }
 function altitude(v,k){const lim=a(v,k+'Limit'),value=tx(lim),unit=at(lim,'uom'),reference=tx(a(v,k+'LimitReference'));return value?[value,unit,reference].filter(Boolean).join(' '):'Not supplied'}
+// Keep the published segment fields distinct from any computed/operational minima.
+function segmentMetadata(s){
+ const l=a(s,'length'),length=tx(l),level=tx(a(s,'level')),records=many(s,A,'availability').map(w=>a(w,'RouteAvailability'));
+ const meta={};if(at(l,'uom')==='NM'&&/^\d+(?:\.\d+)?$/.test(length)&&Number(length)>0&&Number(length)<=10000)meta.lengthNM=length;
+ if(['LOWER','UPPER','BOTH'].includes(level))meta.level=level;
+ const entries=records.map(r=>({direction:tx(a(r,'direction')),status:tx(a(r,'status'))}));
+ // The schedule, level bands, annotations and current restrictions are NOT evaluated.
+ // A static single-direction marker is only derived from explicit OPEN record(s), never from geometry or track.
+ if(entries.length&&entries.every(x=>['FORWARD','BACKWARD'].includes(x.direction)&&/^[A-Z0-9_:]+$/.test(x.status))){
+  meta.availabilitySummary=[...new Set(entries.map(x=>x.direction+' '+x.status))].join(' / ');
+  if(entries.every(x=>x.status==='OPEN'&&x.direction===entries[0].direction))meta.publishedDirection=entries[0].direction;
+ }
+ return meta;
+}
 function airspace(s){
  const parts=many(s,A,'geometryComponent');requireThat(parts.length===1,'multiple airspace volumes');
  const comp=a(parts[0],'AirspaceGeometryComponent'),op=a(comp,'operation');requireThat(!op||nil(op)||['BASE','UNION'].includes(tx(op)),'airspace Boolean operation unsupported');
@@ -108,7 +122,7 @@ function makeParser(window,date,Parser=globalThis.DOMParser){
     }else if(k==='Route')routes.set(id,routeName(s));
     else if(k==='RouteSegment'){
      const suffix=tx(a(s,'designatorSuffix'));requireThat(!suffix,'route segment suffix unsupported');
-     segments.push({route:ref(a(s,'routeFormed')),start:endpoint(s,'start'),end:endpoint(s,'end'),coords:curve(a(a(s,'curveExtent'),'Curve')),lower:altitude(s,'lower'),upper:altitude(s,'upper')});
+     segments.push({route:ref(a(s,'routeFormed')),start:endpoint(s,'start'),end:endpoint(s,'end'),coords:curve(a(a(s,'curveExtent'),'Curve')),lower:altitude(s,'lower'),upper:altitude(s,'upper'),meta:segmentMetadata(s)});
     }else{
      const z=airspace(s);requireThat(designator||name,'airspace identifier missing');
      polygons.push(feature({type:'Polygon',coordinates:z.rings},{identifier:designator||name,name,type,lower:z.lower,upper:z.upper,description:'Static published outline; activity and altitude applicability not determined.'}));
@@ -119,12 +133,12 @@ function makeParser(window,date,Parser=globalThis.DOMParser){
  }
  function finish(){
   const features=[];
-  for(const p of points.values())features.push(feature({type:'Point',coordinates:p.point},{identifier:p.code,name:p.name,type:p.k==='Navaid'?p.type:'Designated point',description:p.k==='Navaid'?'Navaid reference location; no frequency data verified.':'Published designated point.'}));
+  for(const p of points.values())features.push(feature({type:'Point',coordinates:p.point},{identifier:p.code,name:p.name,type:p.k==='Navaid'?p.type:'Designated point',pointType:p.k==='DesignatedPoint'?p.type:'',description:p.k==='Navaid'?'Navaid reference location; no frequency data verified.':'Published designated point.'}));
   let resolved=0;
   for(const r of segments)try{
    const name=routes.get(r.route),start=points.get(r.start),end=points.get(r.end);requireThat(name&&start&&end,'unresolved route or endpoint');
    let c=r.coords;if(near(c[0],start.point)&&near(c.at(-1),end.point)){}else if(near(c[0],end.point)&&near(c.at(-1),start.point))c=[...c].reverse();else throw Error('curve does not match referenced endpoints');
-   features.push(feature({type:'LineString',coordinates:c},{route:name,identifier:name,lower:r.lower,upper:r.upper,description:'Source segment '+start.code+' → '+end.code+'; availability, direction and restrictions not evaluated.'}));resolved++;
+   features.push(feature({type:'LineString',coordinates:c},{route:name,identifier:name,lower:r.lower,upper:r.upper,...r.meta,description:'Source segment '+start.code+' → '+end.code+'; published direction records only, schedule, level bands and restrictions not evaluated.'}));resolved++;
   }catch(e){reject('RouteSegment',e)}
   features.push(...polygons);requireThat(points.size&&resolved&&polygons.length,'one or more dataset classes not usable');
   return {data:{type:'FeatureCollection',features},report:{input:counts,displayed:{points:points.size,routeSegments:resolved,airspaces:polygons.length},rejected:rejections,unverified:true}};

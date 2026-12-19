@@ -14,7 +14,7 @@ function validateImport(data){
   const g=f?.geometry,p=f?.properties||{};if(f?.type!=='Feature'||!g)throw Error('Feature geometry missing');let coordinates;
   switch(g.type){case 'LineString':coordinates=lines(g.coordinates,2);break;case 'MultiLineString':coordinates=g.coordinates.map(x=>lines(x,2));break;case 'Polygon':coordinates=poly(g.coordinates);break;case 'MultiPolygon':coordinates=g.coordinates.map(poly);break;case 'Point':coordinates=pos(g.coordinates);break;default:throw Error('Only route lines, airspace polygons and waypoint points are supported.')}
   if(!coordinates.length)throw Error('Empty geometry');
-  const props={};for(const k of ['name','identifier','route','type','class','lower','upper','description','source','effective'])if(typeof p[k]==='string'||typeof p[k]==='number')props[k]=String(p[k]).slice(0,4000);
+  const props={};for(const k of ['name','identifier','route','type','class','lower','upper','description','source','effective','lengthNM','level','publishedDirection','availabilitySummary','pointType'])if(typeof p[k]==='string'||typeof p[k]==='number')props[k]=String(p[k]).slice(0,4000);
   return {type:'Feature',properties:props,geometry:{type:g.type,coordinates}};
  })};
 }
@@ -35,14 +35,27 @@ function clipLabelSegment(a,b,box){
  }
  return [{x:a.x+lo*dx,y:a.y+lo*dy},{x:a.x+hi*dx,y:a.y+hi*dy}];
 }
-function airwayLabelCandidate(name,a,b,box){
+function formatSegmentLimit(raw){
+ const m=/^(\d+(?:\.\d+)?) (FL|FT) (STD|MSL)$/.exec(raw||'');if(!m)return '';
+ if(m[2]==='FL'&&m[3]==='STD')return 'FL'+m[1];if(m[2]==='FT')return m[1]+' ft '+m[3];return '';
+}
+function segmentLabelMeta(p){
+ const length=/^\d+(?:\.\d+)?$/.test(p.lengthNM||'')&&Number(p.lengthNM)>0&&Number(p.lengthNM)<=10000?p.lengthNM+' NM':'';
+ const lower=formatSegmentLimit(p.lower),upper=formatSegmentLimit(p.upper),limits=lower&&upper?lower+'–'+upper:'';
+ return {length,limits,direction:['FORWARD','BACKWARD'].includes(p.publishedDirection)?p.publishedDirection:''};
+}
+function airwayLevelMatches(p,mode,hasMetadata){return mode==='ALL'||hasMetadata&&(p.level==='BOTH'||p.level===mode)}
+function airwayLabelCandidate(name,a,b,box,meta=null){
  const seg=clipLabelSegment(a,b,box);if(!seg)return null;
- const [p,q]=seg,dx=q.x-p.x,dy=q.y-p.y,length=Math.hypot(dx,dy),w=Math.max(36,name.length*7+14),h=19;
- if(length<Math.max(18,w*.55))return null;
- let angle=Math.atan2(dy,dx);if(angle>Math.PI/2)angle-=Math.PI;else if(angle< -Math.PI/2)angle+=Math.PI;
+ const [p,q]=seg,dx=q.x-p.x,dy=q.y-p.y,length=Math.hypot(dx,dy);
+ let angle=Math.atan2(dy,dx),flipped=false;if(angle>Math.PI/2){angle-=Math.PI;flipped=true}else if(angle< -Math.PI/2){angle+=Math.PI;flipped=true}
+ const arrow=meta?.direction?((meta.direction==='FORWARD')!==flipped?'›':'‹'):'';
+ const title=arrow==='‹'?arrow+' '+name:arrow?name+' '+arrow:name,top=meta?.length||'',bottom=meta?.limits||'';
+ const w=Math.max(36,title.length*7+14,top.length*6+8,bottom.length*6+8),h=19+(top?15:0)+(bottom?15:0);
+ if(length<Math.max(18,w*(meta?.limits?0.68:0.55)))return null;
  const x=(p.x+q.x)/2,y=(p.y+q.y)/2,rx=(Math.abs(Math.cos(angle))*w+Math.abs(Math.sin(angle))*h)/2+4,ry=(Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*h)/2+4;
  const bounds={x0:x-rx,x1:x+rx,y0:y-ry,y1:y+ry};if(bounds.x0<box.x0||bounds.x1>box.x1||bounds.y0<box.y0||bounds.y1>box.y1)return null;
- return {name,x,y,w,h,angle:angle*180/Math.PI,length,bounds};
+ return {name,title,top,bottom,x,y,w,h,angle:angle*180/Math.PI,length,bounds};
 }
 // DFS curves can include many intermediate vertices. A nearly straight run is
 // eligible as a label span without simplifying or changing its map geometry.
@@ -61,9 +74,11 @@ function selectAirwayLabels(candidates,occupied,limit=110){
 
 function updateLayerCoverage(){
  const datasets=activeImportedDatasets(),f=datasets.flatMap(x=>x.data.features);
- const r=f.filter(f=>f.geometry.type.includes('LineString')).length,a=f.filter(f=>f.geometry.type.includes('Polygon')).length;
+ const routeFeatures=datasets.flatMap(d=>d.data.features.filter(f=>f.geometry.type.includes('LineString')).map(f=>({f,d}))),r=routeFeatures.length,a=f.filter(f=>f.geometry.type.includes('Polygon')).length;
+ const level=$('layer-airway-level'),hasLevel=routeFeatures.some(({f,d})=>d.detailFormat&&['UPPER','LOWER','BOTH'].includes(f.properties.level));level.disabled=!hasLevel;if(!hasLevel)level.value='ALL';const mode=level.value,visible=routeFeatures.filter(({f,d})=>airwayLevelMatches(f.properties,mode,d.detailFormat)).length;
+ $('airway-level-status').textContent=hasLevel?'Source level filter · unknown routes hidden when filtered. Airspace polygons unchanged.':'Level labels require updated DFS data.';
  const de=datasets.find(x=>x.key==='dfs-de');
- $('coverage-status').textContent='Routes: '+(r?r+' line features':'not loaded')+' · Airspace: '+(a?a+' areas':'not loaded')+' · '+(de?'Germany partial · not all airspace shown · ':'')+'not validated';
+ $('coverage-status').textContent='Routes: '+(r?(mode==='ALL'?r+' line features':visible+'/'+r+' '+mode.toLowerCase()+' routes'):'not loaded')+' · Airspace: '+(a?a+' areas':'not loaded')+' · '+(de?'Germany partial · not all airspace shown · ':'')+'not validated';
  $('import-layer-status').textContent=datasets.length?datasets.map(x=>x.file+' · effective '+x.date).join(' / ')+' · partial, not verified.':'No enroute dataset imported.';
  $('quick-airspace').title=a?'Partial imported airspace only · NOTAM and active status unknown':'No airspace dataset loaded. Manual areas only.';
  $('quick-borders').title=maritime?'Geographic land and imported maritime borders':'Land borders only. Maritime boundaries not loaded.';
@@ -82,15 +97,17 @@ function mapLabelSpace(){
 }
 function drawAirwayLabels(space){
  airwayLabelLayer.clearLayers();if(!$('layer-airway').checked||!$('layer-airway-labels').checked||map.getZoom()<5)return;
- const candidates=[];
- for(const {name,coords} of importedRouteLines){
-  const projected=coords.map(c=>map.latLngToContainerPoint([c[1],c[0]]));
-  if(projected.length>2&&nearlyStraight(projected[0],projected.at(-1),projected.slice(1,-1))){const c=airwayLabelCandidate(name,projected[0],projected.at(-1),space.box);if(c)candidates.push(c)}
-  for(let i=1;i<projected.length;i++){const c=airwayLabelCandidate(name,projected[i-1],projected[i],space.box);if(c)candidates.push(c)}
+ const candidates=[],details=$('layer-airway-details').checked&&map.getZoom()>=9;
+ for(const {name,coords,metadata} of importedRouteLines){
+  const projected=coords.map(c=>map.latLngToContainerPoint([c[1],c[0]])),meta=details&&metadata?segmentLabelMeta(metadata):null;
+  const add=(a,b)=>{let c=airwayLabelCandidate(name,a,b,space.box,meta);if(!c&&meta)c=airwayLabelCandidate(name,a,b,space.box);if(c)candidates.push(c)};
+  if(projected.length>2&&nearlyStraight(projected[0],projected.at(-1),projected.slice(1,-1)))add(projected[0],projected.at(-1));
+  for(let i=1;i<projected.length;i++)add(projected[i-1],projected[i]);
  }
  for(const c of selectAirwayLabels(candidates,space.occupied)){
-  const label=el('span',c.name,'airway-designator');label.style.transform='rotate('+c.angle+'deg)';
-  const icon=L.divIcon({className:'airway-label-icon',html:label,iconSize:[c.w,c.h],iconAnchor:[c.w/2,c.h/2]});
+  const wrapper=el('div',undefined,'airway-label-stack');wrapper.style.transform='rotate('+c.angle+'deg)';
+  if(c.top)wrapper.append(el('span',c.top,'airway-distance'));wrapper.append(el('span',c.title,'airway-designator'));if(c.bottom)wrapper.append(el('span',c.bottom,'airway-limits'));
+  const icon=L.divIcon({className:'airway-label-icon',html:wrapper,iconSize:[c.w,c.h],iconAnchor:[c.w/2,c.h/2]});
   L.marker(map.containerPointToLatLng([c.x,c.y]),{pane:'airwayLabels',icon,interactive:false,keyboard:false}).addTo(airwayLabelLayer);
  }
 }
@@ -100,14 +117,19 @@ function sourcePointLinked(f,routeRefs){
  return (routeRefs.get(code)||[]).some(c=>Math.abs(p[0]-c[0])<=.00005&&Math.abs(p[1]-c[1])<=.00005);
 }
 function drawImportPoints(){
- importFixLayer.clearLayers();const space=mapLabelSpace();drawAirwayLabels(space);
- const z=map.getZoom();if(z<6)return;
+ importFixLayer.clearLayers();const space=mapLabelSpace();
+ const z=map.getZoom();if(z<6){drawAirwayLabels(space);return;}
  const b=map.getBounds(),rows=importedMarkers.filter(x=>b.contains([x.p.lat,x.p.lon])&&(x.group?$('layer-'+x.group).checked:$('layer-fixes').checked&&(x.linked||!x.dfs||($('layer-other-fixes').checked&&z>=8))));
  rows.sort((a,b)=>Number(b.linked)-Number(a.linked)||Number(!!b.group)-Number(!!a.group)||a.p.code.localeCompare(b.p.code));
- for(const x of rows.slice(0,600)){
-  const p=x.p,pt=map.latLngToContainerPoint([p.lat,p.lon]),w=Math.max(25,p.code.length*7+8),labelRect={x0:pt.x-w/2-3,x1:pt.x+w/2+3,y0:pt.y-27,y1:pt.y-6};
-  const permanent=(z>=7&&(x.linked||x.group)||z>=9)&&!space.occupied.some(b=>rectOverlap(b,labelRect))&&labelRect.x0>=space.box.x0&&labelRect.x1<=space.box.x1&&labelRect.y0>=space.box.y0&&labelRect.y1<=space.box.y1;
-  if(permanent)space.occupied.push(labelRect);
+ const picked=rows.slice(0,600),preferred=new Set();
+ const pointRect=p=>{const pt=map.latLngToContainerPoint([p.lat,p.lon]),w=Math.max(25,p.code.length*7+8);return {x0:pt.x-w/2-3,x1:pt.x+w/2+3,y0:pt.y-27,y1:pt.y-6}};
+ const fits=r=>!space.occupied.some(b=>rectOverlap(b,r))&&r.x0>=space.box.x0&&r.x1<=space.box.x1&&r.y0>=space.box.y0&&r.y1<=space.box.y1;
+ // In the close-up view first reserve room for actual route-linked reference point names.
+ if(z>=9)for(const x of picked){if(!x.linked)continue;const rect=pointRect(x.p);if(fits(rect)){preferred.add(x);space.occupied.push(rect)}}
+ drawAirwayLabels(space);
+ for(const x of picked){
+  const p=x.p,labelRect=pointRect(p),permanent=preferred.has(x)||(z>=7&&(x.linked||x.group)||z>=9)&&fits(labelRect);
+  if(permanent&&!preferred.has(x))space.occupied.push(labelRect);
   let m;if(x.group){m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'nav-symbol '+x.group,html:'<span></span>',iconSize:[14,14],iconAnchor:[7,7]})});}
   else{m=L.circleMarker([p.lat,p.lon],{radius:x.linked?3.5:2.7,color:'#162c39',weight:1.4,fillColor:x.linked?'#e7bf6b':'#a9b9ba',fillOpacity:.95});}
   m.bindTooltip(el('span',p.code),{permanent,direction:'top',offset:[0,-6],className:(x.group?'nav-label':'airport-label')+' dfs-point-label'});m.on('contextmenu',()=>openRingDialog(p));
@@ -128,15 +150,15 @@ function drawImported(){
    if(!f.geometry.type.includes('LineString'))continue;
    const name=String(f.properties.route||f.properties.identifier||'').trim();
    const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.coordinates;
-   if(name&&name.length<=24)for(const coords of lines)importedRouteLines.push({name,coords});
+   if(name&&name.length<=24&&airwayLevelMatches(f.properties,$('layer-airway-level').value,d.detailFormat))for(const coords of lines)importedRouteLines.push({name,coords,metadata:d.detailFormat?f.properties:null});
    if(d.partial&&f.geometry.type==='LineString'){
     const m=/^Source segment (\S+) → (\S+);/.exec(f.properties.description||'');if(m){for(const [code,c] of [[m[1],f.geometry.coordinates[0]],[m[2],f.geometry.coordinates.at(-1)]]){const k=code.toUpperCase();if(!routeRefs.has(k))routeRefs.set(k,[]);routeRefs.get(k).push(c)}}
    }
   }
-  const popup=f=>{const box=el('div');box.append(el('strong',featureName(f)),el('p',d.partial?'Partial static source · not operationally verified':'Imported geometry · not operationally verified'),el('p','Source / licence: '+d.source),el('p','Effective: '+d.date+(d.until?' → '+d.until+' (exclusive)':'')+' · retrieved '+d.saved));for(const [k,v] of Object.entries(f.properties))box.append(el('p',k+': '+v));return box};
+  const popup=f=>{const box=el('div');box.append(el('strong',featureName(f)),el('p',d.partial?'Partial static source · not operationally verified':'Imported geometry · not operationally verified'),el('p','Source / licence: '+d.source),el('p','Effective: '+d.date+(d.until?' → '+d.until+' (exclusive)':'')+' · retrieved '+d.saved));for(const [k,v] of Object.entries(f.properties)){const labels={lengthNM:'Published length (NM)',level:'Published route level',lower:'Published floor',upper:'Published ceiling',publishedDirection:'Single OPEN record direction (not clearance)',availabilitySummary:'Published direction/status records',pointType:'Source point type'};box.append(el('p',(d.partial?(labels[k]||k):k)+': '+v))}if(d.detailFormat&&f.geometry.type.includes('LineString'))box.append(el('p','Limits are not MEA/MOCA. Direction records do not establish current availability; schedules, level bands and restrictions are not evaluated.'));return box};
   for(const [kind,layer,id] of [['LineString',importRoutes,'layer-airway'],['Polygon',importAirspace,'layer-airspace']]){
    if(!$(id).checked)continue;
-   L.geoJSON(data,{filter:f=>f.geometry.type.includes(kind),style:f=>({color:kind==='LineString'?(document.body.dataset.mapTheme==='day'?'#34566e':'#f0c77b'):/^(?:R|P|D|TRA|TSA)$|restrict|military|prohibit|danger/i.test(f.properties.type||'')?'#ed8181':'#79c3fc',weight:kind==='LineString'?1.9:1.4,opacity:.85,fillOpacity:kind==='Polygon'?.035:0,dashArray:kind==='Polygon'?'4 3':null}),onEachFeature:(f,l)=>{l.bindTooltip(el('span',featureName(f)),{sticky:true});l.bindPopup(popup(f));l.on('contextmenu',()=>l.openPopup())}}).addTo(layer);
+   L.geoJSON(data,{filter:f=>f.geometry.type.includes(kind)&&(kind!=='LineString'||airwayLevelMatches(f.properties,$('layer-airway-level').value,d.detailFormat)),style:f=>({color:kind==='LineString'?(document.body.dataset.mapTheme==='day'?'#34566e':'#f0c77b'):/^(?:R|P|D|TRA|TSA)$|restrict|military|prohibit|danger/i.test(f.properties.type||'')?'#ed8181':'#79c3fc',weight:kind==='LineString'?1.9:1.4,opacity:.85,fillOpacity:kind==='Polygon'?.035:0,dashArray:kind==='Polygon'?'4 3':null}),onEachFeature:(f,l)=>{l.bindTooltip(el('span',featureName(f)),{sticky:true});l.bindPopup(popup(f));l.on('contextmenu',()=>l.openPopup())}}).addTo(layer);
   }
   for(const [i,f] of data.features.entries())if(f.geometry.type==='Point'){
    const [lon,lat]=f.geometry.coordinates,sourceType=f.properties.type||'',group=d.partial?sourceNavGroup(sourceType):null,p={id:'import-'+d.key+'-'+i,code:featureName(f),name:f.properties.name||featureName(f),type:d.partial?'DFS '+(sourceType||'static reference point'):'Imported waypoint',country:d.partial?'DE':'—',lat,lon,source:d.source};
@@ -148,7 +170,8 @@ function drawImported(){
 }
 map.on('moveend resize',drawImportPoints);
 $('theme-toggle').addEventListener('click',drawImported);
-for(const id of ['layer-airway-labels','layer-other-fixes','layer-vor','layer-ndb','layer-dme'])$(id).addEventListener('change',drawImportPoints);
+$('layer-airway-level').addEventListener('change',drawImported);
+for(const id of ['layer-airway-labels','layer-airway-details','layer-other-fixes','layer-vor','layer-ndb','layer-dme'])$(id).addEventListener('change',drawImportPoints);
 function drawMaritime(){
  maritimeLayer.clearLayers();updateLayerCoverage();
  if(!maritime||!$('layer-borders').checked)return;

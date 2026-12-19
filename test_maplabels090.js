@@ -12,3 +12,12 @@ const same=candidate('M725',[-50,100],[500,100]),separate=candidate('N851',[100,
 const close=candidate('L975',[180,160],[260,160]),far=candidate('L975',[300,260],[400,260]);assert.equal(ctx.selectAirwayLabels([horiz,close,far],[]).length,2);
 assert.equal(ctx.selectAirwayLabels([horiz],[horiz.bounds]).length,0);
 console.log('Airway label clipping, rotation, collision and repeat-spacing tests passed.');
+
+const meta=ctx.segmentLabelMeta({lengthNM:'17.1',lower:'4000 FT MSL',upper:'245 FL STD',publishedDirection:'FORWARD'});
+assert.equal(meta.length,'17.1 NM');assert.equal(meta.limits,'4000 ft MSL–FL245');
+const forward=ctx.airwayLabelCandidate('T909',{x:40,y:150},{x:360,y:150},box,meta);assert.equal(forward.title,'T909 ›');
+const backward=ctx.airwayLabelCandidate('T909',{x:360,y:150},{x:40,y:150},box,meta);assert.equal(backward.title,'‹ T909');
+assert.equal(ctx.segmentLabelMeta({lengthNM:'garbage',lower:'3000 FT',upper:'245 FL STD',publishedDirection:'COND'}).limits,'');
+assert.equal(ctx.segmentLabelMeta({publishedDirection:'COND'}).direction,'');
+assert(ctx.airwayLevelMatches({level:'BOTH'},'UPPER',true));assert(ctx.airwayLevelMatches({level:'BOTH'},'LOWER',true));assert(!ctx.airwayLevelMatches({level:'LOWER'},'UPPER',true));assert(!ctx.airwayLevelMatches({level:'UPPER'},'UPPER',false));assert(ctx.airwayLevelMatches({},'ALL',false));
+console.log('Segment metadata formatting, source arrows and level filters passed');

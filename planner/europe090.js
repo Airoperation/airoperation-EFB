@@ -3,7 +3,7 @@
 // The stored package is an atomic, bounded, checksummed and explicitly incomplete static view.
 (function(){
  const API='https://airoperation-efb-api.wispy-bar-1a62.workers.dev';
- const KINDS=['waypoints','navaids','routes','airspace'],KEY='europe-DE-v1';
+ const KINDS=['waypoints','navaids','routes','airspace'],KEY='europe-DE-v1',DETAIL_FORMAT=2;
  const MAX=40*1024*1024;
  const TODAY=()=>new Date().toISOString().slice(0,10);
  let current=null,busy=false,checking=false,lastCheck=0,notice='No European source package installed.',initialized=false;
@@ -32,7 +32,7 @@
  function sameRelease(a,b){return !!a&&!!b&&a.effective===b.effective&&a.nextEffective===b.nextEffective&&KINDS.every(k=>a.datasets?.[k]?.sha512===b.datasets?.[k]?.sha512)}
  function activeDataset(){
   if(!current||current.superseded||!validWindow(current.catalog))return null;
-  return {data:current.data,source:'DFS Deutsche Flugsicherung GmbH · CC BY 4.0 · transformed, partial static data',date:current.catalog.effective,until:current.catalog.nextEffective,saved:current.saved,file:'Germany · DFS NOW',key:'dfs-de',partial:true};
+  return {data:current.data,source:'DFS Deutsche Flugsicherung GmbH · CC BY 4.0 · transformed, partial static data',date:current.catalog.effective,until:current.catalog.nextEffective,saved:current.saved,file:'Germany · DFS NOW',key:'dfs-de',partial:true,detailFormat:current.detailFormat===DETAIL_FORMAT};
  }
  function render(){
   summary.textContent=notice;
@@ -42,6 +42,7 @@
   const active=activeDataset(),display=current?.report?.displayed||{},input=current?.report?.input||{};
   info.append(el('p',active?'Germany · static subset loaded':'Germany · '+(current?.superseded?'new release detected — old data hidden':current?'publication date window ended — old data hidden':'not yet downloaded'),'europe-country'));
   if(current){
+   info.append(el('p',current.detailFormat===DETAIL_FORMAT?'Segment metadata installed · published lengths, route level, limits and direction records. Not operationally verified.':'Previous data format: press Download / update flight data once to install segment details. Existing names and geometry remain available.','small'));
    info.append(el('p','Publication window '+current.catalog.effective+' → '+current.catalog.nextEffective+' (exclusive) · UTC · last checked '+String(current.checked||current.saved).slice(0,16).replace('T',' ')+'Z','small'));
    info.append(el('p',(display.points||0)+' reference points / '+((input.DesignatedPoint||0)+(input.Navaid||0))+' source records · '+(display.routeSegments||0)+' / '+(input.RouteSegment||0)+' route segments · '+(display.airspaces||0)+' / '+(input.Airspace||0)+' airspace records','small'));
    for(const [k,v] of Object.entries(current.report?.rejected||{}))list.append(el('p',v+' · '+k,'small'));
@@ -78,7 +79,7 @@
   try{
    const cat=await catalogue();await markSuperseded(cat);
    if(current&&!current.superseded&&sameRelease(current.catalog,cat)){
-    const next={...current,checked:cat.retrieved};await geoStore('readwrite',s=>s.put(next,KEY));current=next;stage('German source release unchanged; static subset only.');
+    const next={...current,checked:cat.retrieved};await geoStore('readwrite',s=>s.put(next,KEY));current=next;stage(current.detailFormat===DETAIL_FORMAT?'German source release unchanged; static subset only.':'Same DFS release · update once to add segment metadata.');
    }else stage('German source catalog available · '+cat.effective+' → '+cat.nextEffective+' · press Download / update flight data.');
   }catch(e){stage('Source check failed: '+e.message+'. Any locally loaded package is not confirmed current.')}
   finally{checking=false;repaint()}
@@ -90,7 +91,7 @@
    window.airoWeather?.refreshFlight?.(); // Independent weather request; no success assumed.
    stage('Checking DFS publication and checksums…');
    let cat=await catalogue();await markSuperseded(cat);
-   if(current&&!current.superseded&&sameRelease(current.catalog,cat)){
+   if(current&&!current.superseded&&current.detailFormat===DETAIL_FORMAT&&sameRelease(current.catalog,cat)){
     const next={...current,checked:cat.retrieved};await geoStore('readwrite',s=>s.put(next,KEY));current=next;stage('Static German package already matches current source catalogue. Weather refresh requested.');return;
    }
    const parser=window.airoAixm.makeParser(cat,TODAY());
@@ -108,7 +109,7 @@
    const converted=parser.finish(),data=validateImport(converted.data);
    // No update may mix two AIRAC publications. Re-read catalogue before saving.
    const confirmed=await catalogue();if(!sameRelease(cat,confirmed))throw Error('Source release changed during download. Try downloading again.');
-   cat=confirmed;const next={data,report:converted.report,catalog:cat,saved:new Date().toISOString(),checked:cat.retrieved,superseded:false};
+   cat=confirmed;const next={data,report:converted.report,catalog:cat,saved:new Date().toISOString(),checked:cat.retrieved,superseded:false,detailFormat:DETAIL_FORMAT};
    await geoStore('readwrite',s=>s.put(next,KEY));current=next;lastCheck=Date.now();
    stage('German static subset downloaded and stored on this device. Four SHA-512 checks matched. Weather refresh requested. AIP / NOTAM not connected.');
   }catch(e){stage('Update failed: '+e.message+'. No incomplete download was installed.')}

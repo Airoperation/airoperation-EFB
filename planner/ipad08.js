@@ -103,7 +103,7 @@ let terrain=false;const terrainNotice=el('div','','terrain-notice');terrainNotic
 function terrainMessage(t){terrainNotice.textContent=t;terrainNotice.hidden=!terrain}
 $('terrain-toggle').onclick=()=>{terrain=!terrain;$('terrain-toggle').setAttribute('aria-pressed',String(terrain));if(terrain){topo.addTo(map);terrainMessage('Online topographic reference · NOT terrain clearance')}else{map.removeLayer(topo);terrainNotice.hidden=true}};
 topo.on('tileerror',()=>{if(terrain)terrainMessage('Some terrain tiles unavailable · reference map underneath')});
-const offlineFiles='airoperation-09-0-beta3-20261219';
+const offlineFiles='airoperation-09-0-beta4-20261219';
 async function offlineStatus(){let ok=false;try{ok='caches'in window&&await caches.has(offlineFiles)&&!!(await (await caches.open(offlineFiles)).match(new URL('./planner/world.json',location.href)))}catch{}const msg=ok?'Offline app and bundled map files cached on this device.':('Offline cache not confirmed. Open Data / Offline to prepare it.');$('offline-state').textContent=ok?'· Local map cache ready':'· Offline not confirmed';$('offline-detail').textContent=msg}
 $('settings-open').onclick=()=>{$('offline-dialog').showModal();offlineStatus();const s=window.airoDisplay.read();$('display-bright').value=s.brightness||100;$('display-invert').checked=!!s.invert};
 $('offline-close').onclick=()=>$('offline-dialog').close();$('offline-charts').onclick=()=>{$('offline-dialog').close();window.openAipLibrary()};$('offline-import').onclick=()=>{$('offline-dialog').close();$('open-layer-import').click()};

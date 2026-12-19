@@ -68,3 +68,9 @@ body.legal-dismissed main{height:calc(100dvh - 95px)}
 .airway-designator{display:block;white-space:nowrap;line-height:17px;font:700 11px/17px system-ui,sans-serif;letter-spacing:.25px;text-align:center;padding:0 6px;border:1px solid #e1bd7b;border-radius:4px;background:#1a3043;color:#f6dfa9;box-shadow:0 1px 2px #0e192566;transform-origin:center;pointer-events:none}
 body[data-map-theme=day] .airway-designator{background:#edf1ee;color:#23455f;border-color:#34566e;box-shadow:0 1px 2px #32485833}
 body[data-map-theme=night] .airway-designator{background:#17242d;color:#ddc39a;border-color:#927b56}
+
+.airway-label-stack{display:flex;flex-direction:column;align-items:center;justify-content:center;transform-origin:center;white-space:nowrap;pointer-events:none;color:#f6dfa9;text-shadow:0 1px 2px #142638,0 -1px 2px #142638}
+.airway-distance,.airway-limits{font:650 10px/13px system-ui,sans-serif;letter-spacing:-.15px;padding:0 3px;background:#1a3043e8;border-radius:3px}
+body[data-map-theme=day] .airway-label-stack{color:#23455f;text-shadow:none}
+body[data-map-theme=day] .airway-distance,body[data-map-theme=day] .airway-limits{background:#edf1eeee}
+body[data-map-theme=night] .airway-label-stack{color:#ddc39a}
